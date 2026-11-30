@@ -286,7 +286,7 @@
     .status-whatsapps { background: #34d399; color: #064e3b; }
     .status-shared-quotation { background: #c4b5fd; color: #4c1d95; }
     .status-vendor { background: #f472b6; color: #831843; }
-    .status-warm-lead { background: #fef3c7; color: #92400e; }
+    .status-warm-lead { background: #cffafe; color: #155e75; }
     .status-low-budget { background: #fb923c; color: #7c2d12; }
     .status-hot-lead { background: #ef4444; color: #ffffff; }
     .status-potential { background: #a78bfa; color: #2e1065; }
@@ -1631,7 +1631,7 @@
       'Share Quotation': '#8b5cf6', 'Fulfilled': '#34d399', 'Buyer': '#6ee7b7',
       'No requirement': '#fcd34d', 'WhatsApps': '#34d399', 'Shared Quotation': '#c4b5fd',
       'Vendor': '#f472b6', 'Low budget': '#fb923c', 'Hot Lead': '#ef4444',
-      'Potential Lead': '#a78bfa', 'Warm Lead': '#f59e0b', 'Converted': '#6ee7b7'
+      'Potential Lead': '#a78bfa', 'Warm Lead': '#06b6d4', 'Converted': '#6ee7b7'
     };
     return map[status] || '#6b7280';
   }
@@ -1852,7 +1852,7 @@
       '<div class="kpi-card clickable" onclick="window.__handleKpiClick(\'Previous Day (' + (fullData.yesterdayDate || 'yesterday') + ')\', \'Leads created on ' + (fullData.yesterdayDate || 'yesterday') + '\', window.__dashboardData.yesterdayLeads, \'date\', \'' + (fullData.yesterdayDate || '') + '\')">' +
         '<div class="kpi-card-top"><div class="label">Previous Day</div><div class="kpi-icon orange">' + ICONS.calendar + '</div></div>' +
         '<div class="value">' + totals.yesterdayCount + '</div>' +
-        '<div class="kpi-progress"><div style="width:' + Math.min(100, (totals.yesterdayCount / Math.max(1, totals.totalLeads)) * 100 * 10) + '%;background:' + KPI_COLORS.orange + ';"></div></div>' +
+        '<div class="kpi-progress"><div style="width:' + Math.min(100, (totals.yesterdayCount / Math.max(1, totals.totalLeads)) * 100 * 10) + '%;background:#06b6d4;"></div></div>' +
         '<div class="kpi-click-hint">↕ Click to view leads</div>' +
       '</div>' +
       '<div class="kpi-card clickable" onclick="window.__handleKpiClick(\'This Week (' + (fullData.weekStartDate || 'week start') + ' to ' + (fullData.todayDate || 'today') + ')\', \'Leads from ' + (fullData.weekStartDate || '') + ' to ' + (fullData.todayDate || '') + '\', window.__dashboardData.weekLeads, \'date\', null)">' +
@@ -1891,15 +1891,15 @@
         '<div class="kpi-click-hint">↕ Click to view leads</div>' +
       '</div>' +
       '<div class="kpi-card clickable" onclick="window.__handleKpiClick(\'Warm Leads\', \'Leads with status Warm Lead\', window.__getLeadsByStatus(\'Warm Lead\'), \'leadStatus\', \'Warm Lead\')">' +
-        '<div class="kpi-card-top"><div class="label">Warm Leads</div><div class="kpi-icon orange">' + ICONS.userPlus + '</div></div>' +
+        '<div class="kpi-card-top"><div class="label">Warm Leads</div><div class="kpi-icon" style="background:#cffafe;color:#0891b2;">' + ICONS.userPlus + '</div></div>' +
         '<div class="value">' + (totals.warmLeads || 0) + '</div>' +
-        '<div class="kpi-progress"><div style="width:' + Math.min(100, ((totals.warmLeads || 0) / Math.max(1, totals.totalLeads)) * 100 * 5) + '%;background:' + KPI_COLORS.orange + ';"></div></div>' +
+        '<div class="kpi-progress"><div style="width:' + Math.min(100, ((totals.warmLeads || 0) / Math.max(1, totals.totalLeads)) * 100 * 5) + '%;background:#06b6d4;"></div></div>' +
         '<div class="kpi-click-hint">↕ Click to view leads</div>' +
       '</div>' +
       '<div class="kpi-card clickable" role="button" tabindex="0" onclick="window.__handleKpiClick(\'Pending Leads\', \'Future follow-ups for pending statuses\', null, \'pendingLeads\', null)" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();window.__handleKpiClick(\'Pending Leads\', \'Future follow-ups for pending statuses\', null, \'pendingLeads\', null)}">' +
         '<div class="kpi-card-top"><div class="label">Pending Leads</div><div class="kpi-icon orange">' + ICONS.alert + '</div></div>' +
         '<div class="value">' + pendingCount + '</div>' +
-        '<div class="kpi-progress"><div style="width:' + Math.min(100, (pendingCount / Math.max(1, totals.totalLeads)) * 100 * 5) + '%;background:' + KPI_COLORS.orange + ';"></div></div>' +
+        '<div class="kpi-progress"><div style="width:' + Math.min(100, (pendingCount / Math.max(1, totals.totalLeads)) * 100 * 5) + '%;background:#06b6d4;"></div></div>' +
         '<div class="kpi-click-hint">↕ Click to view leads</div>' +
       '</div>';
   }
@@ -4262,7 +4262,7 @@
       rdKpi('Fulfilled', ov.fulfilledLeads || 0, '#0d9488', RD_ICO.star) +
       rdKpi('Pending', ov.pendingLeads || 0, warnC, RD_ICO.clock, '', "window.__rdOpenReportLeads('pending')") +
       rdKpi('Not Responding', (ov.statusDistribution && ov.statusDistribution['Not Responding']) || 0, dangC, RD_ICO.alert, '', "window.__rdOpenReportLeads('notResponding')") +
-      rdKpi('Warm Lead', ov.warmLeads || 0, '#d97706', RD_ICO.star, '', "window.__rdOpenReportLeads('warm')") +
+      rdKpi('Warm Lead', ov.warmLeads || 0, '#0891b2', RD_ICO.star, '', "window.__rdOpenReportLeads('warm')") +
       rdKpi('Overdue', ov.overdue || 0, dangC, RD_ICO.alert, 'follow-ups missed') +
       rdKpi('Due Today', ov.dueToday || 0, '#2563eb', RD_ICO.cal) + '</div>';
     var board = rows.length ? '<div class="panel rd-board"><div class="panel-header">' + ICONS.bars + '<h3>Doer Leaderboard</h3></div>' +
@@ -4346,7 +4346,7 @@
       rdKpi('Assigned', m.totalLeads || 0, priC, RD_ICO.users) +
       rdKpi('Pending', m.pendingLeads || 0, warnC, RD_ICO.clock, '', "window.__rdOpenReportLeads('pending')") +
       rdKpi('Not Responding', (m.statusDistribution && m.statusDistribution['Not Responding']) || 0, dangC, RD_ICO.alert, '', "window.__rdOpenReportLeads('notResponding')") +
-      rdKpi('Warm Lead', m.warmLeads || 0, '#d97706', RD_ICO.star, '', "window.__rdOpenReportLeads('warm')") +
+      rdKpi('Warm Lead', m.warmLeads || 0, '#0891b2', RD_ICO.star, '', "window.__rdOpenReportLeads('warm')") +
       rdKpi('Converted', m.convertedLeads || 0, okC, RD_ICO.check) +
       rdKpi('Fulfilled', m.fulfilledLeads || 0, '#0d9488', RD_ICO.star) +
       rdKpi('Failed', m.failedLeads || 0, dangC, RD_ICO.x) +
