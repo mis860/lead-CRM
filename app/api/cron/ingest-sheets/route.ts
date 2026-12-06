@@ -320,7 +320,7 @@ async function refreshFollowUps(sb: any, sheets: any) {
 
 /** Sheet edits to EXISTING leads (assigned name, status, customer/contact/city/requirement text) -> DB.
  *  Skips leads edited in the app in the last 10 min or with a pending/recent outbox write, so app edits are never reverted. */
-async function refreshExistingLeads(sb: any, sheets: any) {
+async function refreshExistingLeads(sb: any, sheets: any, sourceKeys?: string[]) {
   const { fetchAll } = await import('@/lib/supabase');
   const MAX_UPDATES = 400;
   const sinceIso = new Date(Date.now() - 10 * 60000).toISOString();
@@ -329,7 +329,7 @@ async function refreshExistingLeads(sb: any, sheets: any) {
   const { data: recent } = await sb.from('sheet_outbox').select('row_id').eq('table_name', 'leads').gte('processed_at', sinceIso);
   for (const r of [...(pend || []), ...(recent || [])]) protectedIds.add(String(r.row_id));
   let updated = 0, scanned = 0, inserted = 0; const insertErr: string[] = [];
-  for (const src of SOURCES) {
+  for (const src of SOURCES.filter((s) => !sourceKeys || sourceKeys.includes(s.key))) {
     const rows = await sheets.readRange(src.sheetName, 'A2:' + sheets.colLetter(colIdx(src.endCol) + 1) + '200000');
     const { data: db } = await fetchAll(() => sb.from('leads').select('id, lead_id, customer_name, contact, email, city, client_requirement, detail_requirements, lead_source, assigned_name, base_status, updated_at').eq('source_key', src.key));
     const byId: Record<string, any> = {};
@@ -530,8 +530,17 @@ export async function GET(req: NextRequest) {
     await sb.from('sheet_sync_log').insert({ direction: 'sheet->db', table_name: FU_SHEET, ok: false, error: String(e?.message || e).substring(0, 500) });
     summary.sources.push({ source: FU_SHEET, error: String(e?.message || e) });
   }
-  // Full-sheet refresh scans were removed from this request path: each invocation
-  // processes a bounded 150-row page to stay within Vercel's 60-second limit.
-  // Follow-up import is cursor-based and also bounded to 150 rows per invocation.
+  // Corp FB needs bidirectional row-level refresh too: the cursor above only imports
+  // appended rows, while this bounded source-specific scan propagates edits to existing rows
+  // and safely restores rows that were missed by an earlier cursor run.
+  try {
+    const refreshed = await refreshExistingLeads(sb, sheets, ['CORP_FB']);
+    summary.sources.push({ source: 'Corp FB refresh', ...refreshed });
+    await sb.from('sheet_sync_log').insert({ direction: 'sheet->db', table_name: 'Corp FB', ok: true, detail: { refresh: true, scanned: refreshed.scanned, updated: refreshed.updated, inserted: refreshed.inserted } });
+  } catch (e: any) {
+    await sb.from('sheet_sync_log').insert({ direction: 'sheet->db', table_name: 'Corp FB', ok: false, error: ('refresh: ' + String(e?.message || e)).substring(0, 500) });
+    summary.sources.push({ source: 'Corp FB refresh', error: String(e?.message || e) });
+  }
+  // Follow-up import remains cursor-based and bounded to 150 rows per invocation.
   return NextResponse.json({ ok: true, ...summary });
 }
