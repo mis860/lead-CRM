@@ -100,6 +100,7 @@ async function ingestFollowUps(sb: any, sheets: any) {
   const lastRow = state ? Number(state.last_row) : 1;
   let rows: any[][] = [];
   try {
+    await sheets.ensureGridRows(FU_SHEET, lastRow + FU_MAX_PER_RUN);
     rows = await sheets.readRange(FU_SHEET, 'A' + (lastRow + 1) + ':H' + (lastRow + FU_MAX_PER_RUN), true);
   } catch (e: any) {
     if (!/exceeds grid limits/i.test(String(e?.message || e))) throw e; // cursor is past the last row: nothing new
@@ -470,6 +471,7 @@ export async function GET(req: NextRequest) {
       const colEnd = colIdx(src.endCol) + 1;
       const RUN_BATCH = 150;
       const a1 = 'A' + (lastRow + 1) + ':' + sheets.colLetter(colEnd) + (lastRow + RUN_BATCH);
+      await sheets.ensureGridRows(src.sheetName, lastRow + RUN_BATCH);
       const rows = await sheets.readRange(src.sheetName, a1);
       let inserted = 0, skipped = 0, newLast = lastRow;
       const insertErrors: string[] = [];
