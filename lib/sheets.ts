@@ -115,6 +115,25 @@ export async function upsertRow(sheetName: string, headers: string[], keyCol: st
   });
 }
 
+/** Ensure a tab has enough physical grid rows before reading a cursor page. */
+export async function ensureGridRows(sheetName: string, minRows: number, ssId?: string): Promise<void> {
+  const meta = await sheetsCall(
+    '?fields=' + encodeURIComponent('sheets(properties(sheetId,title,gridProperties(rowCount)))'),
+    {}, ssId
+  );
+  const sheet = (meta.sheets || []).find((x: any) => x.properties?.title === sheetName);
+  if (!sheet) throw new Error('Google Sheet tab not found: ' + sheetName);
+  const currentRows = Number(sheet.properties?.gridProperties?.rowCount || 0);
+  const requiredRows = Math.max(1, Math.ceil(minRows));
+  if (currentRows >= requiredRows) return;
+  await sheetsCall(':batchUpdate', {
+    method: 'POST',
+    body: JSON.stringify({ requests: [{ appendDimension: {
+      sheetId: sheet.properties.sheetId, dimension: 'ROWS', length: requiredRows - currentRows
+    } }] })
+  }, ssId);
+}
+
 export async function readRange(sheetName: string, a1: string, raw = false, ssId?: string): Promise<any[][]> {
   // raw=true returns dates/times as serial numbers (locale-independent) instead of formatted strings.
   const render = raw ? '&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER' : '';
