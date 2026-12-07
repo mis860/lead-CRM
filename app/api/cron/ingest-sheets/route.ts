@@ -331,7 +331,7 @@ async function refreshExistingLeads(sb: any, sheets: any, sourceKeys?: string[])
   let updated = 0, scanned = 0, inserted = 0; const insertErr: string[] = [];
   for (const src of SOURCES.filter((s) => !sourceKeys || sourceKeys.includes(s.key))) {
     const rows = await sheets.readRange(src.sheetName, 'A2:' + sheets.colLetter(colIdx(src.endCol) + 1) + '200000');
-    const { data: db } = await fetchAll(() => sb.from('leads').select('id, lead_id, customer_name, contact, email, city, client_requirement, detail_requirements, lead_source, assigned_name, base_status, updated_at').eq('source_key', src.key));
+    const { data: db } = await fetchAll(() => sb.from('leads').select('id, lead_id, lead_date, customer_name, contact, email, city, client_requirement, detail_requirements, lead_source, assigned_name, base_status, updated_at').eq('source_key', src.key));
     const byId: Record<string, any> = {};
     for (const l of db || []) byId[l.lead_id] = l;
     const m: any = src.map;
@@ -359,14 +359,17 @@ async function refreshExistingLeads(sb: any, sheets: any, sourceKeys?: string[])
       scanned++;
       if (protectedIds.has(leadId) || (cur.updated_at && cur.updated_at > sinceIso)) continue;
       const t = (i: number | undefined) => (i === undefined ? undefined : String(row[i] ?? '').trim());
+      const sheetDateRaw = row[m.date];
+      const sheetLeadDate = fmtDate(sheetDateRaw);
       const next: any = {
+        lead_date: sheetLeadDate || null,
         customer_name: t(m.customerName), contact: t(m.contact), email: t(m.email), city: t(m.city),
         client_requirement: t(m.clientRequirement), detail_requirements: t(m.detailRequirements),
         assigned_name: t(m.assignedName), base_status: t(m.status) || 'New',
       };
       if (src.forceSource || m.leadSource !== undefined) next.lead_source = src.forceSource || t(m.leadSource) || src.fallbackSource;
       const patch: any = {};
-      for (const k of Object.keys(next)) if (next[k] !== undefined && String(cur[k] ?? '') !== next[k]) patch[k] = next[k];
+      for (const k of Object.keys(next)) if (next[k] !== undefined && String(cur[k] ?? '') !== String(next[k] ?? '')) patch[k] = next[k];
       if (!Object.keys(patch).length) continue;
       if (updated >= MAX_UPDATES) continue; // finish remaining diffs on the next runs
       const { error } = await sb.from('leads').update(patch).eq('id', cur.id);
