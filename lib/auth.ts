@@ -166,7 +166,7 @@ export function isAdminSession(s: Session | null): boolean {
   if (!s) return false;
   const role = (s.role || '').toLowerCase();
   const email = (s.email || '').toLowerCase();
-  return role === 'admin' || email === SPECIAL_EMAILS.director || email === SPECIAL_EMAILS.purchase;
+  return ['admin', 'super_admin', 'superadmin'].includes(role) || email === SPECIAL_EMAILS.director || email === SPECIAL_EMAILS.purchase;
 }
 
 export function isManagementSession(s: Session | null): boolean {
