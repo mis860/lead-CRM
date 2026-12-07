@@ -56,6 +56,13 @@ function applyReportFilters(leads: Enriched[], filters: any, session: any): { le
   return { leads: out, range };
 }
 
+function normalizeReportSource(value: string): string {
+  const raw = String(value || '').trim();
+  const compact = raw.toLowerCase().replace(/[\\s_-]+/g, '');
+  if (compact === 'indiamart') return 'INDIAMART';
+  return raw || 'Unknown';
+}
+
 function computeDoerMetrics(leads: Enriched[]) {
   const today = todayKey();
   const total = leads.length;
@@ -77,7 +84,7 @@ function computeDoerMetrics(leads: Enriched[]) {
     const fc = classifyFollow(st, l.nextFollowUpDate, l.followDate, today);
     if (fc === 'overdue') overdue++; else if (fc === 'today') dueToday++; else if (fc === 'upcoming') upcoming++;
     else if (fc === 'followed') followed++; else noFollow++;
-    const src = l.leadSource || 'Unknown';
+    const src = normalizeReportSource(l.leadSource);
     sourceDist[src] = (sourceDist[src] || 0) + 1;
     if (REPORT_CONVERTED.includes(st)) sourceConverted[src] = (sourceConverted[src] || 0) + 1;
     if (l.followDate && l.followDate > lastFollowDate) lastFollowDate = l.followDate;
