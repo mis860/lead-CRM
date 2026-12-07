@@ -1956,7 +1956,8 @@
     var allLeads = res.allLeads || [];
     var sources = {};
     allLeads.forEach(function(l) {
-      var src = l.leadSource || 'Unknown';
+      var rawSource = String(l.leadSource || '').trim();
+      var src = /^india\\s*-?\\s*mart$/i.test(rawSource) ? 'INDIAMART' : (rawSource || 'Unknown');
       if (!sources[src]) sources[src] = { total: 0, converted: 0 };
       sources[src].total++;
       if (l.leadStatus === 'Converted') sources[src].converted++;
