@@ -29,19 +29,24 @@ function colIdx(letter: string): number {
 
 function fmtDate(val: any): string {
   if (val === null || val === undefined || val === '') return '';
-  if (typeof val === 'number') return (val > 20000 && val < 60000) ? new Date(Math.round((val - 25569) * 86400 * 1000)).toISOString().slice(0, 10) : '';
+  if (typeof val === 'number') {
+    return (val > 20000 && val < 60000)
+      ? new Date(Math.round((val - 25569) * 86400 * 1000)).toISOString().slice(0, 10)
+      : '';
+  }
   const s = String(val).trim();
-  // ISO dates are unambiguous.
-  m = s.match(/^(\d{1,2})([-/.])(\d{1,2})[-/.](\d{4})/);
+
+  // ISO: YYYY-MM-DD
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (m) {
     const yyyy = +m[1], mm = +m[2], dd = +m[3];
     const d = new Date(Date.UTC(yyyy, mm - 1, dd));
     if (mm < 1 || mm > 12 || dd < 1 || d.getUTCFullYear() !== yyyy || d.getUTCMonth() !== mm - 1 || d.getUTCDate() !== dd) return '';
     return yyyy + '-' + pad2(mm) + '-' + pad2(dd);
   }
-  // Slash-formatted values from Sheets are month-first. Hyphen/dot values
-  // support day-first dates too (e.g. 29-11-2026) when the first part > 12.
-  m = s.match(/^(\\d{1,2})([\\/\\-.])(\\d{1,2})\\2(\\d{4})/);
+
+  // Slash dates are month-first; hyphen/dot dates allow day-first.
+  m = s.match(/^(\d{1,2})([\/.-])(\d{1,2})\2(\d{4})$/);
   if (m) {
     const a = +m[1], b = +m[3], yyyy = +m[4];
     const dayFirst = m[2] !== '/' && a > 12;
@@ -50,10 +55,10 @@ function fmtDate(val: any): string {
     if (mm < 1 || mm > 12 || dd < 1 || d.getUTCFullYear() !== yyyy || d.getUTCMonth() !== mm - 1 || d.getUTCDate() !== dd) return '';
     return yyyy + '-' + pad2(mm) + '-' + pad2(dd);
   }
+
   const d = new Date(s);
   return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
 }
-
 // ---------- Lead FollowUps (Sheet -> DB) ----------
 const FU_SHEET = 'Lead FollowUps';
 const FU_MAX_PER_RUN = 150;   // catch-up in chunks so a run never times out
