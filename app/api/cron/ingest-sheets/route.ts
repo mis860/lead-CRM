@@ -32,7 +32,7 @@ function fmtDate(val: any): string {
   if (typeof val === 'number') return (val > 20000 && val < 60000) ? new Date(Math.round((val - 25569) * 86400 * 1000)).toISOString().slice(0, 10) : '';
   const s = String(val).trim();
   // ISO dates are unambiguous.
-  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+  m = s.match(/^(\d{1,2})([-/.])(\d{1,2})[-/.](\d{4})/);
   if (m) {
     const yyyy = +m[1], mm = +m[2], dd = +m[3];
     const d = new Date(Date.UTC(yyyy, mm - 1, dd));
