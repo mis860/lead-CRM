@@ -550,7 +550,7 @@ export async function GET(req: NextRequest) {
   // appended rows, while this bounded source-specific scan propagates edits to existing rows
   // and safely restores rows that were missed by an earlier cursor run.
   try {
-    const refreshed = await refreshExistingLeads(sb, sheets, ['CORP_FB']);
+    const refreshed = await refreshExistingLeads(sb, sheets, ['INDIAMART', 'CORP_FB']);
     summary.sources.push({ source: 'Corp FB refresh', ...refreshed });
     await sb.from('sheet_sync_log').insert({ direction: 'sheet->db', table_name: 'Corp FB', ok: true, detail: { refresh: true, scanned: refreshed.scanned, updated: refreshed.updated, inserted: refreshed.inserted } });
   } catch (e: any) {
