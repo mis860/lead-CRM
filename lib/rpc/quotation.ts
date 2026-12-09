@@ -84,13 +84,19 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
     const { data: signed, error: signErr } = await sb.storage.from(ENV.QUOTATIONS_BUCKET).createSignedUrl(storagePath, 7 * 24 * 60 * 60);
     const pdfUrl = signed?.signedUrl || '';
 
-    await sb.from('quotations').insert({
+    const { data: savedQuotation, error: quotationInsertError } = await sb.from('quotations').insert({
       lead_id: leadId, customer_name: p.customerName, contact_person: p.contactPerson,
       mobile: p.mobile, location: p.location, event_date: p.eventDate, days: p.days,
       sales_person: p.salesPerson, sales_person_mobile: p.salesPersonMobile,
       items, total, gst_percent: gstPercent, gst_amount: gstAmount, grand_total: grandTotal,
       generated_by: s.email, storage_path: storagePath, pdf_url: pdfUrl, status: 'Hot Lead',
-    });
+    }).select('id').single();
+    if (quotationInsertError || !savedQuotation?.id) {
+      console.error('Quotation record insert failed:', quotationInsertError);
+      return { success: false, code: 'SERVER_ERROR', message: 'PDF was created but its quotation record could not be saved to the lead.' };
+    }
+    // Permanent in-app URL; the endpoint creates a fresh short-lived PDF URL on every click.
+    const quotationUrl = '/api/quotation/' + encodeURIComponent(savedQuotation.id);
     // follow-up auto-saved as Hot Lead (same as GAS flow)
     const today = new Date().toISOString().slice(0, 10);
     const fuTime = new Date().toTimeString().slice(0, 5);
@@ -110,7 +116,7 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
       items, total, gstPercent, gstAmount, grandTotal, status: 'Hot Lead', generatedBy: s.email, storagePath, pdfUrl,
     });
     await audit({ actorEmail: s.email, action: 'generate_quotation', entity: 'quotations', entityId: leadId });
-    return { success: true, message: 'Quotation generated successfully.', pdfUrl, pdfId: storagePath, fileName, total, gstPercent, gstAmount, grandTotal };
+    return { success: true, message: 'Quotation generated successfully.', pdfUrl, quotationUrl, quotationId: savedQuotation.id, pdfId: storagePath, fileName, total, gstPercent, gstAmount, grandTotal };
   } catch (e: any) {
     return { success: false, code: 'SERVER_ERROR', message: 'Quotation generation failed: ' + (e?.message || 'unknown') };
   }
