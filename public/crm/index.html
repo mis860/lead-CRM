@@ -2495,7 +2495,7 @@
         (l.clientRequirement ? '<div class="lead-card-req"><b>Requirement</b>' + escapeHtml(truncateText(l.clientRequirement, 140)) + '</div>' : '') +
         (l.lastFollowUpDecision ? '<div class="lead-card-req"><b>Last follow-up</b>' + escapeHtml(truncateText(l.lastFollowUpDecision, 160)) + '</div>' : '') +
         '<div class="lead-card-foot"><span>Next follow-up: <b>' + escapeHtml(l.nextFollowUpDate || '—') + '</b></span>' +
-        (l.quotationUrl ? '<a href="' + escapeHtml(l.quotationUrl) + '" target="_blank" rel="noopener" class="link-btn">📄 Quotation</a>' : '') + '</div>' +
+        ((l.quotations && l.quotations.length) ? '<div class="lead-quotation-links">' + l.quotations.map(function (q) { return '<a href="' + escapeHtml(q.url) + '" target="_blank" rel="noopener" class="link-btn">📄 Click Here</a>'; }).join(' ') + '</div>' : (l.quotationUrl ? '<a href="' + escapeHtml(l.quotationUrl) + '" target="_blank" rel="noopener" class="link-btn">📄 Click Here</a>' : '')) + '</div>' +
         '<div class="action-buttons">' +
           '<button class="btn-sm primary" onclick="window.__viewLead(\'' + k + '\')">View</button>' +
           '<button class="btn-sm success" onclick="window.__followUp(\'' + k + '\')">Follow</button>' +
@@ -2648,7 +2648,7 @@
           '<td class="clip-cell"><span class="clip" data-full="' + escapeHtml(l.lastFollowUpDecision || '') + '">' + escapeHtml(l.lastFollowUpDecision || '—') + '</span></td>' +
           '<td>' + escapeHtml(l.nextFollowUpDate || '—') + '</td>' +
           '<td><span class="badge ' + statusBadgeClass + '">' + escapeHtml(statusDisplay) + '</span></td>' +
-          '<td>' + (l.quotationUrl ? '<a href="' + escapeHtml(l.quotationUrl) + '" target="_blank" rel="noopener" style="color:#4f46e5;font-weight:600;text-decoration:underline;">Click Here</a>' : '—') + '</td>' +
+          '<td>' + ((l.quotations && l.quotations.length) ? l.quotations.map(function (q) { return '<div><a href="' + escapeHtml(q.url) + '" target="_blank" rel="noopener" style="color:#4f46e5;font-weight:600;text-decoration:underline;">Click Here</a>' + (q.createdAt ? ' <small style="color:var(--muted);">' + escapeHtml(formatLeadDate(q.createdAt)) + '</small>' : '') + '</div>'; }).join('') : (l.quotationUrl ? '<a href="' + escapeHtml(l.quotationUrl) + '" target="_blank" rel="noopener" style="color:#4f46e5;font-weight:600;text-decoration:underline;">Click Here</a>' : '—')) + '</td>' +
           '<td>' +
             '<div class="action-buttons">' +
               '<button class="btn-sm primary" onclick="window.__viewLead(\'' + escapeHtml(rowKey) + '\')">View</button>' +
