@@ -557,6 +557,14 @@ export async function GET(req: NextRequest) {
     await sb.from('sheet_sync_log').insert({ direction: 'sheet->db', table_name: 'Corp FB', ok: false, error: ('refresh: ' + String(e?.message || e)).substring(0, 500) });
     summary.sources.push({ source: 'Corp FB refresh', error: String(e?.message || e) });
   }
+  // Import historical quotations from the Google Sheet into the DB so every old PDF appears in the Lead Module.
+  try {
+    const importedQuotes = await syncQuotations(sb, sheets);
+    summary.sources.push(importedQuotes);
+  } catch (e: any) {
+    await sb.from('sheet_sync_log').insert({ direction: 'sheet->db', table_name: 'Quotations', ok: false, error: String(e?.message || e).substring(0, 500) });
+    summary.sources.push({ source: 'Quotations', error: String(e?.message || e) });
+  }
   // Follow-up import remains cursor-based and bounded to 150 rows per invocation.
   return NextResponse.json({ ok: true, ...summary });
 }
