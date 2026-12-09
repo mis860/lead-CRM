@@ -72,17 +72,24 @@ export async function handleGetLeadsWithFollowUpData(req: NextRequest, args: any
     statuses[l.current_status || 'New'] = true;
   });
 
-  // Latest quotation per lead on this page -> stable link (/api/quotation/<id>) that redirects to a fresh signed PDF URL.
-  const quoteByLead: Record<string, string> = {};
+  // All quotations per lead on this page -> each link opens the saved PDF through a fresh signed URL.
+  const quotesByLead: Record<string, Array<{ id: string; url: string; createdAt: string }>> = {};
   const pageLeadIds = Array.from(new Set((data || []).map((l: any) => l.lead_id).filter(Boolean)));
   if (pageLeadIds.length) {
     const { data: qrows } = await sb.from('quotations').select('id, lead_id, created_at').in('lead_id', pageLeadIds).order('created_at', { ascending: false });
-    for (const q of qrows || []) if (!quoteByLead[q.lead_id]) quoteByLead[q.lead_id] = '/api/quotation/' + q.id;
+    for (const q of qrows || []) {
+      if (!quotesByLead[q.lead_id]) quotesByLead[q.lead_id] = [];
+      quotesByLead[q.lead_id].push({
+        id: q.id,
+        url: '/api/quotation/' + q.id,
+        createdAt: q.created_at || '',
+      });
+    }
   }
 
   return {
     success: true, total: count || 0, page, pageSize,
-    leads: (data || []).map((l: any) => ({ ...toClientLead(l), quotationUrl: quoteByLead[l.lead_id] || '' })),
+    leads: (data || []).map((l: any) => ({ ...toClientLead(l), quotations: quotesByLead[l.lead_id] || [], quotationUrl: (quotesByLead[l.lead_id] || [])[0]?.url || '' })),
     filterOptions: {
       cities: Object.keys(cities).sort(), sources: Object.keys(sources).sort(),
       assignees: Object.keys(assignees).sort(), statuses: Object.keys(statuses).sort(),
