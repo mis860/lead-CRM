@@ -3465,8 +3465,8 @@
           return;
         }
         toast('Quotation generated successfully!', 'success');
-        // The server saves the quotation and its Hot Lead follow-up atomically.
-        window.open(res.pdfUrl, '_blank');
+        // Open the stable in-app quotation URL; it redirects to a fresh signed PDF URL.
+        window.open(res.quotationUrl || res.pdfUrl, '_blank', 'noopener');
         document.getElementById('quotationModal').style.display = 'none';
         STATE.pendingFollowUpPayload = null;
         navigate(STATE.page, true);
