@@ -1911,10 +1911,9 @@
     return allLeads.filter(function(lead) { var nextDate = String(lead.nextFollowUpDate || '').slice(0, 10); var status = lead.leadStatus || 'New'; return !!nextDate && nextDate > today && pendingStatuses.indexOf(status) !== -1; });
   };
   window.__handleHotLeadsClick = function() {
-    var allLeads = window.__dashboardData ? window.__dashboardData.allLeads : [];
-    var hotLeads = allLeads.filter(function(lead) { var status = lead.leadStatus || 'New'; return status === 'Hot Lead' || status === 'Shared Quotation'; });
+    var hotLeads = window.__getLeadsByStatus('Hot Lead');
     var hotLeadsCount = hotLeads.length;
-    if (hotLeads && hotLeads.length > 0) showFilteredLeadsModal('Hot Leads (' + hotLeadsCount + ')', 'Leads with status Hot Lead or Shared Quotation', hotLeads, 'hotLeads', null);
+    if (hotLeadsCount > 0) showFilteredLeadsModal('Hot Leads (' + hotLeadsCount + ')', 'Leads with status Hot Lead or Shared Quotation · sorted by Lead Date (newest first)', hotLeads, 'hotLeads', null);
     else toast('No hot leads found.', 'error');
   };
 
@@ -2304,12 +2303,28 @@
     else toast('No leads found with status: ' + status, 'error');
   };
 
+  function sortLeadsByLeadDateDesc(leads) {
+    function dateValue(value) {
+      var v = String(value || '').trim();
+      if (!v) return 0;
+      var iso = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (iso) return Date.UTC(+iso[1], +iso[2] - 1, +iso[3]);
+      var local = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
+      if (local) return Date.UTC(+local[3], +local[2] - 1, +local[1]);
+      var parsed = Date.parse(v);
+      return isNaN(parsed) ? 0 : parsed;
+    }
+    return (leads || []).slice().sort(function(a, b) {
+      return dateValue(b.date || b.leadDate || b.createdAt) - dateValue(a.date || a.leadDate || a.createdAt);
+    });
+  }
+
   window.__getLeadsByStatus = function(status) {
     var allLeads = STATE.allLeadsCache || [];
-    if (status === 'Hot Lead') {
-      return allLeads.filter(function (lead) { var s = lead.leadStatus || 'New'; return s === 'Hot Lead' || s === 'Shared Quotation'; });
-    }
-    return allLeads.filter(function (lead) { return (lead.leadStatus || 'New') === status; });
+    var leads = status === 'Hot Lead'
+      ? allLeads.filter(function (lead) { var s = lead.leadStatus || 'New'; return s === 'Hot Lead' || s === 'Shared Quotation'; })
+      : allLeads.filter(function (lead) { return (lead.leadStatus || 'New') === status; });
+    return (status === 'Hot Lead' || status === 'Warm Lead') ? sortLeadsByLeadDateDesc(leads) : leads;
   };
 
   function showFilteredLeadsModal(title, subtitle, leads, filterKey, filterValue) {
