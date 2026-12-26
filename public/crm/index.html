@@ -741,6 +741,27 @@
     #hoverTip { position: fixed; z-index: 9000; max-width: min(460px, 88vw); background: var(--surface); color: var(--text); border: 1px solid var(--primary); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.5; box-shadow: var(--shadow-lg); pointer-events: none; white-space: pre-wrap; word-break: break-word; opacity: 0; transform: translateY(4px); transition: opacity .12s, transform .12s; }
     #hoverTip.on { opacity: 1; transform: none; }
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+    .user-details-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+    .user-details-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
+    .user-details-stat,.user-details-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); }
+    .user-details-stat { padding:13px 16px; display:flex; flex-direction:column; gap:5px; }
+    .user-details-stat span { color:var(--text-muted); font-size:11px; }
+    .user-details-stat strong { font-size:21px; color:var(--text); }
+    .user-details-card { overflow:hidden; }
+    .user-details-table-head { padding:13px 15px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); }
+    .user-details-table-head input { width:min(300px,100%); padding:8px 11px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; }
+    .user-details-table-wrap { overflow-x:auto; }
+    .user-details-table { width:100%; border-collapse:collapse; min-width:620px; }
+    .user-details-table th { text-align:left; padding:11px 15px; background:var(--bg); color:var(--text-muted); font-size:10px; text-transform:uppercase; letter-spacing:.04em; }
+    .user-details-table td { padding:12px 15px; border-top:1px solid var(--border); font-size:12px; }
+    .user-details-person { display:flex; align-items:center; gap:10px; }
+    .user-details-person strong,.user-details-person small { display:block; }
+    .user-details-person small { color:var(--text-muted); margin-top:3px; }
+    .user-details-avatar { width:32px; height:32px; display:flex; align-items:center; justify-content:center; border-radius:50%; background:var(--primary-light); color:var(--primary); font-weight:700; }
+    .user-status { display:inline-flex; padding:4px 8px; border-radius:20px; font-size:10px; font-weight:700; }
+    .user-status.active { color:var(--success); background:rgba(5,150,105,.1); }
+    .user-status.locked { color:var(--danger); background:rgba(220,38,38,.1); }
+    @media(max-width:600px) { .user-details-toolbar { align-items:flex-start; } .user-details-toolbar .btn-primary { width:100% !important; } }
   </style>
 </head>
 <body>
@@ -845,9 +866,9 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
           Report Doer
         </div>
-        <div id="newUserNavItem" class="nav-item-new-user" style="display:none;" onclick="document.getElementById('newUserModal').style.display='flex';">
+        <div id="newUserNavItem" class="nav-item" data-page="userDetails" style="display:none;">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg>
-          + New User
+          User Details
         </div>
       </nav>
       <div class="sidebar-footer">
@@ -893,6 +914,7 @@
       <div id="viewChecklist" class="view" style="display:none;"></div>
       <div id="viewLocation" class="view" style="display:none;"></div>
       <div id="viewReportDoer" class="view" style="display:none;"></div>
+      <div id="viewUserDetails" class="view" style="display:none;"></div>
     </main>
   </div>
 
@@ -1458,6 +1480,12 @@
       document.getElementById('newUserModal').style.display = 'none';
     });
     document.getElementById('nuSave').addEventListener('click', submitNewUser);
+    var userDetailsAddBtn = document.getElementById('userDetailsAddBtn');
+    if (userDetailsAddBtn) userDetailsAddBtn.addEventListener('click', function () {
+      document.getElementById('newUserModal').style.display = 'flex';
+    });
+    var userDetailsSearch = document.getElementById('userDetailsSearch');
+    if (userDetailsSearch) userDetailsSearch.addEventListener('input', renderUserDetailsTable);
   }
 
   function bindModalEvents() {
@@ -1508,7 +1536,8 @@
     delegation: { title: 'Delegation', sub: 'Tasks delegated to you' },
     checklist: { title: 'Checklist', sub: 'Your assigned recurring tasks' },
     location: { title: 'Live Location Tracking', sub: 'Automatic, permission-based location sharing' },
-    reportDoer: { title: 'Report Doer', sub: 'Performance analytics for Doers' }
+    reportDoer: { title: 'Report Doer', sub: 'Performance analytics for Doers' },
+    userDetails: { title: 'User Details', sub: 'View and manage CRM user accounts' }
   };
 
   function navigate(page, forceRefresh) {
@@ -1534,6 +1563,7 @@
     else if (page === 'checklist') renderChecklistModule(forceRefresh);
     else if (page === 'location') renderLocationModule(forceRefresh);
     else if (page === 'reportDoer') renderReportDoerModule(forceRefresh);
+    else if (page === 'userDetails') renderUserDetailsModule(forceRefresh);
   }
 
   function navigateToLeadWithFilter(filterKey, filterValue) {
@@ -3705,6 +3735,57 @@
       .exportLeadsCsv(STATE.token);
   }
 
+  // ===== USER DETAILS =====
+  function renderUserDetailsModule(forceRefresh) {
+    var view = document.getElementById('viewUserDetails');
+    if (!view) return;
+    view.innerHTML = '<div class="user-details-toolbar"><div><h3 style="margin:0 0 4px;font-size:16px;">CRM Users</h3><div style="color:var(--text-muted);font-size:12px;">All registered users and their account details</div></div><button class="btn-primary" id="userDetailsAddBtn" style="width:auto;padding:9px 16px;">＋ Add New User</button></div><div id="userDetailsSummary" class="user-details-summary"></div><div class="user-details-card"><div class="user-details-table-head"><strong>User Directory</strong><input id="userDetailsSearch" type="search" placeholder="Search name, email or role…" /></div><div id="userDetailsTableWrap" class="user-details-table-wrap"><div class="empty-state">Loading user details…</div></div></div>';
+    document.getElementById('userDetailsAddBtn').addEventListener('click', function () { document.getElementById('newUserModal').style.display = 'flex'; });
+    document.getElementById('userDetailsSearch').addEventListener('input', renderUserDetailsTable);
+    if (forceRefresh || !STATE.userDetails || !STATE.userDetails.length) loadUserDetails();
+    else renderUserDetailsTable();
+  }
+
+  function loadUserDetails() {
+    var wrap = document.getElementById('userDetailsTableWrap');
+    if (wrap) wrap.innerHTML = '<div class="empty-state">Loading user details…</div>';
+    google.script.run.withSuccessHandler(function (res) {
+      if (res && res.success) {
+        STATE.userDetails = res.users || [];
+        renderUserDetailsTable();
+      } else if (isSessionExpiredError(res)) handleSessionExpired();
+      else if (wrap) wrap.innerHTML = '<div class="empty-state">Could not load user details.</div>';
+    }).withFailureHandler(function (err) {
+      console.warn('loadUserDetails error:', err);
+      if (wrap) wrap.innerHTML = '<div class="empty-state">Unable to load user details. Please refresh.</div>';
+    }).getUserDetails(STATE.token);
+  }
+
+  function renderUserDetailsTable() {
+    var wrap = document.getElementById('userDetailsTableWrap');
+    if (!wrap) return;
+    var users = STATE.userDetails || [];
+    var searchEl = document.getElementById('userDetailsSearch');
+    var q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+    var filtered = users.filter(function (u) {
+      return !q || [u.name, u.email, u.role].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    var activeCount = users.filter(function (u) { return !u.locked; }).length;
+    var lockedCount = users.length - activeCount;
+    var summary = document.getElementById('userDetailsSummary');
+    if (summary) summary.innerHTML = '<div class="user-details-stat"><span>Total Users</span><strong>' + users.length + '</strong></div><div class="user-details-stat"><span>Active Accounts</span><strong>' + activeCount + '</strong></div><div class="user-details-stat"><span>Temporarily Locked</span><strong>' + lockedCount + '</strong></div>';
+    if (!filtered.length) {
+      wrap.innerHTML = '<div class="empty-state">' + (users.length ? 'No users match your search.' : 'No users found.') + '</div>';
+      return;
+    }
+    var rows = filtered.map(function (u, index) {
+      var status = u.locked ? '<span class="user-status locked">Temporarily Locked</span>' : '<span class="user-status active">Active</span>';
+      var created = u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' }) : '—';
+      return '<tr><td><div class="user-details-person"><span class="user-details-avatar">' + escapeHtml((u.name || u.email || '?').charAt(0).toUpperCase()) + '</span><div><strong>' + escapeHtml(u.name || '—') + '</strong><small>' + escapeHtml(u.email || '') + '</small></div></div></td><td>' + escapeHtml(u.role || '—') + '</td><td>' + created + '</td><td>' + status + '</td></tr>';
+    }).join('');
+    wrap.innerHTML = '<table class="user-details-table"><thead><tr><th>User</th><th>Role</th><th>Created</th><th>Account Status</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
   // ===== NEW USER =====
   function submitNewUser() {
     var payload = {
@@ -3723,6 +3804,7 @@
           document.getElementById('newUserModal').style.display = 'none';
           ['nuName', 'nuEmail', 'nuPassword'].forEach(function (id) { document.getElementById(id).value = ''; });
           loadUsers();
+          if (STATE.page === 'userDetails') loadUserDetails();
         } else {
           if (isSessionExpiredError(res)) handleSessionExpired();
           else toast(res.message || 'Could not create user.', 'error');
