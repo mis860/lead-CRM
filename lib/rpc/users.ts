@@ -37,6 +37,28 @@ export async function handleGetUsers(req: NextRequest, args: any[]) {
   return { success: true, users: (data || []).map((u: any) => ({ email: u.email, password: '••••••••', role: u.role, name: u.name })) };
 }
 
+export async function handleGetUserDetails(req: NextRequest, args: any[]) {
+  const s = await requireSession(req);
+  if (!s) return AUTH_EXPIRED;
+  if (!isAdminSession(s)) {
+    return { success: false, code: 'ACCESS_DENIED', message: 'Only Admin users can view user details.' };
+  }
+  const { data, error } = await supabaseAdmin()
+    .from('profiles')
+    .select('id, email, name, role, created_at, locked_until')
+    .order('created_at', { ascending: false });
+  if (error) return { success: false, code: 'SERVER_ERROR', message: 'Failed to retrieve user details.' };
+  const now = Date.now();
+  return {
+    success: true,
+    users: (data || []).map((u: any) => ({
+      id: u.id, email: u.email, name: u.name, role: u.role,
+      createdAt: u.created_at,
+      locked: !!(u.locked_until && new Date(u.locked_until).getTime() > now),
+    })),
+  };
+}
+
 export async function handleCreateUser(req: NextRequest, args: any[]) {
   const s = await requireSession(req);
   if (!s) return AUTH_EXPIRED;
