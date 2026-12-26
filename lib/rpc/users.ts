@@ -37,6 +37,28 @@ export async function handleGetUsers(req: NextRequest, args: any[]) {
   return { success: true, users: (data || []).map((u: any) => ({ email: u.email, password: '••••••••', role: u.role, name: u.name })) };
 }
 
+export async function handleUpdateMyProfile(req: NextRequest, args: any[]) {
+  const s = await requireSession(req);
+  if (!s) return AUTH_EXPIRED;
+  const payload = args[0] || {};
+  const name = (payload.name || '').toString().trim();
+  if (!name) return { success: false, code: 'VALIDATION_ERROR', message: 'Name is required.' };
+  if (name.length > 100) return { success: false, code: 'VALIDATION_ERROR', message: 'Name must be 100 characters or less.' };
+
+  const sb = supabaseAdmin();
+  const { data, error } = await sb
+    .from('profiles')
+    .update({ name })
+    .eq('id', s.userId)
+    .select('id, email, name, role')
+    .single();
+  if (error || !data) return { success: false, code: 'SERVER_ERROR', message: 'Failed to update your profile.' };
+
+  await audit({ actorEmail: s.email, action: 'profile_update', entity: 'profiles', entityId: s.userId });
+  await enqueueSheetSync('users', data.email, { email: data.email, name: data.name, role: data.role });
+  return { success: true, user: { id: data.id, email: data.email, name: data.name, role: data.role } };
+}
+
 export async function handleGetUserDetails(req: NextRequest, args: any[]) {
   const s = await requireSession(req);
   if (!s) return AUTH_EXPIRED;
