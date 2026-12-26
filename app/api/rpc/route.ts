@@ -22,6 +22,7 @@ const DISPATCHER: Record<string, Handler> = {
   loginUser: users.handleLoginUser,
   logoutUser: users.handleLogoutUser,
   getUsers: users.handleGetUsers,
+  getUserDetails: users.handleGetUserDetails,
   createUser: users.handleCreateUser,
   verifyOldPasswordAndReset: users.handleVerifyOldPasswordAndReset,
   // branding
