@@ -2411,6 +2411,8 @@
   };
 
   function showFilteredLeadsModal(title, subtitle, leads, filterKey, filterValue) {
+    // Apply the same newest-first Lead Date ordering to every KPI lead list.
+    leads = sortLeadsByLeadDateDesc(leads || []);
     var titleEl = document.getElementById('filteredLeadsTitle');
     var subtitleEl = document.getElementById('filteredLeadsSubtitle');
     var list = document.getElementById('filteredLeadList');
