@@ -879,6 +879,7 @@
             <div class="user-role" id="userRole">—</div>
           </div>
         </div>
+        <button class="appearance-btn" id="editMyDetailsBtn" type="button">✎ Edit My Details</button>
         <button class="appearance-btn" id="appearanceBtn">🎨 Appearance</button>
         <button class="logout-btn" id="logoutBtn">Log Out</button>
       </div>
@@ -947,6 +948,20 @@
       <div class="modal-actions">
         <button class="btn-secondary" id="nuCancel">Cancel</button>
         <button class="btn-primary" id="nuSave">Save User</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="editMyDetailsModal">
+    <div class="modal-box" style="max-width:480px;">
+      <h3>Edit My Details</h3>
+      <div class="modal-subtitle">Update your own profile name. Login email and role cannot be changed here.</div>
+      <div class="field"><label>Full Name</label><input type="text" id="myProfileName" maxlength="100" autocomplete="name"></div>
+      <div class="field"><label>Login Email</label><input type="email" id="myProfileEmail" readonly disabled></div>
+      <div class="field"><label>Role</label><input type="text" id="myProfileRole" readonly disabled></div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="myProfileCancel" type="button">Cancel</button>
+        <button class="btn-primary" id="myProfileSave" type="button">Save Changes</button>
       </div>
     </div>
   </div>
@@ -1319,6 +1334,38 @@
     }, 30000);
   }
 
+  function openMyDetailsEditor() {
+    document.getElementById('myProfileName').value = STATE.name || '';
+    document.getElementById('myProfileEmail').value = STATE.email || '';
+    document.getElementById('myProfileRole').value = STATE.role || '';
+    document.getElementById('editMyDetailsModal').style.display = 'flex';
+    setTimeout(function () { document.getElementById('myProfileName').focus(); }, 50);
+  }
+
+  function saveMyDetails() {
+    var name = document.getElementById('myProfileName').value.trim();
+    var btn = document.getElementById('myProfileSave');
+    if (!name) { toast('Please enter your name.', 'error'); return; }
+    if (name.length > 100) { toast('Name must be 100 characters or less.', 'error'); return; }
+    btn.disabled = true; btn.textContent = 'Saving…';
+    google.script.run.withSuccessHandler(function (res) {
+      btn.disabled = false; btn.textContent = 'Save Changes';
+      if (res && res.success) {
+        STATE.name = res.user.name;
+        document.getElementById('userName').textContent = STATE.name || STATE.email;
+        document.getElementById('userAvatar').textContent = (STATE.name || STATE.email || '?').charAt(0).toUpperCase();
+        document.getElementById('editMyDetailsModal').style.display = 'none';
+        toast('Your details have been updated.', 'success');
+        if (STATE.page === 'userDetails') loadUserDetails();
+      } else if (isSessionExpiredError(res)) handleSessionExpired();
+      else toast((res && res.message) || 'Could not update your details.', 'error');
+    }).withFailureHandler(function (err) {
+      btn.disabled = false; btn.textContent = 'Save Changes';
+      console.error('saveMyDetails error:', err);
+      toast('Unable to update your details. Please try again.', 'error');
+    }).updateMyProfile({ name: name });
+  }
+
   function loadUsers() {
     google.script.run
       .withSuccessHandler(function (res) {
@@ -1447,6 +1494,11 @@
     document.querySelectorAll('.nav-item').forEach(function (item) {
       item.addEventListener('click', function () { navigate(item.getAttribute('data-page')); });
     });
+    document.getElementById('editMyDetailsBtn').addEventListener('click', openMyDetailsEditor);
+    document.getElementById('myProfileCancel').addEventListener('click', function () {
+      document.getElementById('editMyDetailsModal').style.display = 'none';
+    });
+    document.getElementById('myProfileSave').addEventListener('click', saveMyDetails);
     document.getElementById('logoutBtn').addEventListener('click', function () {
       stopAutoLocationTracking();
       var t = STATE.token;
