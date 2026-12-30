@@ -27,12 +27,12 @@ export async function POST(req:NextRequest){
  const {data:leadContact}=await sb.from('leads').select('email,contact').eq('lead_id',q.lead_id).maybeSingle();
  const recipient=method==='email'?String(leadContact?.email||'').trim():String(leadContact?.contact||lead.contact||q.mobile||'').replace(/[^0-9]/g,'');
  if(!recipient)return fail(method==='email'?'Registered client email missing in Lead Details.':'Client WhatsApp/mobile missing in Lead Details.',400);
- if(method==='email'&&(!ENV.RESEND_API_KEY||!ENV.QUOTATION_FROM_EMAIL))return fail('Email is not configured. Add RESEND_API_KEY and QUOTATION_FROM_EMAIL in Vercel Production.',503);
- if(method==='whatsapp'&&(!ENV.WHATSAPP_ACCESS_TOKEN||!ENV.WHATSAPP_PHONE_NUMBER_ID))return fail('WhatsApp Business API is not configured in Vercel Production.',503);
  const {data:dup}=await sb.from('quotation_sharing_history').select('id').eq('idempotency_key',key).maybeSingle();if(dup)return fail('Duplicate request blocked. Check Sharing History.',409);
  const {data:recent}=await sb.from('quotation_sharing_history').select('id').eq('quotation_id',id).eq('method',method).eq('recipient',recipient).in('status',['pending','sent','delivered','read']).gte('created_at',new Date(Date.now()-120000).toISOString()).limit(1);if(recent?.length)return fail('Recent send detected. Check Sharing History before retrying.',409);
  const {data:log,error:le}=await sb.from('quotation_sharing_history').insert({quotation_id:id,lead_id:q.lead_id,lead_name:q.customer_name||'',quotation_no:q.quotation_no||id,method,recipient,status:'pending',idempotency_key:key,sent_by:s.userId,sent_by_email:s.email,error_details:b.manual===true?'Manual compose opened; CRM cannot verify whether the user completed sending.':null}).select('id').single();if(le||!log)return fail('Could not create audit record.',500);
  if(b.manual===true)return NextResponse.json({success:true,manual:true,message:'Manual '+method+' draft prepared. Please review the recipient and press Send in your email/WhatsApp app.',recipient,pdfUrl:q.storage_path?undefined:q.pdf_url||undefined});
+ if(method==='email'&&(!ENV.RESEND_API_KEY||!ENV.QUOTATION_FROM_EMAIL))return fail('Email is not configured. Add RESEND_API_KEY and QUOTATION_FROM_EMAIL in Vercel Production.',503);
+ if(method==='whatsapp'&&(!ENV.WHATSAPP_ACCESS_TOKEN||!ENV.WHATSAPP_PHONE_NUMBER_ID))return fail('WhatsApp Business API is not configured in Vercel Production.',503);
  try{
   let bytes:Buffer;
   if(q.storage_path){
