@@ -42,7 +42,7 @@ export async function POST(req:NextRequest){
    let driveUrl:URL;
    try{driveUrl=new URL(q.pdf_url)}catch{throw new Error('Stored quotation PDF link is invalid.')}
    if(!['drive.google.com','www.drive.google.com'].includes(driveUrl.hostname))throw new Error('Historical PDF link host is not supported.');
-   const fileId=driveUrl.pathname.match(/\\/file\\/d\\/([^/]+)/)?.[1]||driveUrl.searchParams.get('id');
+   const fileId=driveUrl.pathname.match(/\/file\/d\/([^/]+)/)?.[1]||driveUrl.searchParams.get('id');
    if(!fileId)throw new Error('Could not identify the historical Google Drive PDF.');
    const driveRes=await fetch('https://drive.google.com/uc?export=download&id='+encodeURIComponent(fileId),{redirect:'follow'});
    if(!driveRes.ok)throw new Error('Could not download the historical PDF from Google Drive. Check that the file is shared for access.');
