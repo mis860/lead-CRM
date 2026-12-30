@@ -88,6 +88,8 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
       lead_id: leadId, customer_name: p.customerName, contact_person: p.contactPerson,
       mobile: p.mobile, location: p.location, event_date: p.eventDate, days: p.days,
       sales_person: p.salesPerson, sales_person_mobile: p.salesPersonMobile,
+      remarks: String(p.remarks || ''), work_duration: String(p.workDuration || ''),
+      payload: { remarks: String(p.remarks || ''), workDuration: String(p.workDuration || ''), clientRequirement: String(p.clientRequirement || ''), detailRequirements: String(p.detailRequirements || '') },
       items, total, gst_percent: gstPercent, gst_amount: gstAmount, grand_total: grandTotal,
       generated_by: s.email, storage_path: storagePath, pdf_url: pdfUrl, status: 'Hot Lead',
     }).select('id').single();
@@ -113,6 +115,7 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
       leadId, customerName: p.customerName || '', contactPerson: p.contactPerson || '', mobile: p.mobile || '',
       location: p.location || '', eventDate: p.eventDate || '', days: p.days || '',
       salesPerson: p.salesPerson || '', salesPersonMobile: p.salesPersonMobile || '',
+      remarks: String(p.remarks || ''), workDuration: String(p.workDuration || ''),
       items, total, gstPercent, gstAmount, grandTotal, status: 'Hot Lead', generatedBy: s.email, storagePath, pdfUrl,
     });
     await audit({ actorEmail: s.email, action: 'generate_quotation', entity: 'quotations', entityId: leadId });
