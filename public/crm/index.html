@@ -1066,10 +1066,13 @@
           <div class="field"><label>Location *</label><input type="text" id="qLocation"></div>
           <div class="field"><label>Event / Requirement Date *</label><input type="date" id="qEventDate"></div>
           <div class="field"><label>Number of Days *</label><input type="number" id="qDays" min="1" step="1" value="1"></div>
+          <div class="field"><label>Work Duration</label><select id="qWorkDuration"><option value="">Select duration</option><option>1 Day</option><option>2 Days</option><option>3 Days</option><option>1 Week</option><option value="Custom Duration">Custom Duration</option></select></div>
+          <div class="field" id="qCustomDurationWrap" style="display:none;"><label>Custom Work Duration</label><input type="text" id="qCustomDuration" placeholder="e.g. 10 working days"></div>
           <div class="field"><label>Sales Person / BDM Name *</label><input type="text" id="qSalesPerson"></div>
           <div class="field"><label>Sales Person / BDM Mobile *</label><input type="text" id="qSalesPersonMobile"></div>
           <div class="field" style="grid-column:1/-1;"><label>Client Requirement</label><input type="text" id="qClientRequirement"></div>
           <div class="field" style="grid-column:1/-1;"><label>Detail Requirements</label><input type="text" id="qDetailRequirements"></div>
+          <div class="field" style="grid-column:1/-1;"><label>Remarks (Optional)</label><textarea id="qRemarks" rows="3" placeholder="Additional notes, special instructions, terms or client-specific information"></textarea></div>
         </div>
       </div>
 
@@ -1117,6 +1120,17 @@
         <pre id="qPreviewContent"></pre>
       </div>
 
+      <div id="qShareActions" style="display:none;margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--primary-light);">
+        <div style="font-weight:700;margin-bottom:8px;">Quotation Actions</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn-secondary" id="qOpenPdfBtn">Preview Quotation</button>
+          <button type="button" class="btn-secondary" id="qDownloadPdfBtn">Download PDF</button>
+          <button type="button" class="btn-secondary" id="qSendEmailBtn">Send PDF via Email</button>
+          <button type="button" class="btn-secondary" id="qSendWhatsAppBtn">Send PDF via WhatsApp</button>
+          <button type="button" class="btn-secondary" id="qShareHistoryBtn">View Sharing History</button>
+        </div>
+        <div id="qShareStatus" style="font-size:12px;margin-top:8px;color:var(--text-muted);"></div>
+      </div>
       <div class="modal-actions">
         <button class="btn-secondary" id="qCancelBtn">Cancel</button>
         <button class="btn-sm warning" id="qPreviewBtn" style="padding:9px 18px;border-radius:8px;font-size:12px;">👁 Preview</button>
@@ -1580,6 +1594,16 @@
     document.getElementById('qPreviewBtn').addEventListener('click', previewQuotation);
     document.getElementById('qGenerateBtn').addEventListener('click', generateQuotationPDF);
     document.getElementById('qGstPercent').addEventListener('input', recalcQuotationTotals);
+    document.getElementById('qWorkDuration').addEventListener('change', function () {
+      var custom = this.value === 'Custom Duration';
+      document.getElementById('qCustomDurationWrap').style.display = custom ? 'block' : 'none';
+      if (!custom) document.getElementById('qCustomDuration').value = '';
+    });
+    document.getElementById('qOpenPdfBtn').addEventListener('click', function () { if (window.__activeQuotationUrl) window.open(window.__activeQuotationUrl, '_blank', 'noopener'); });
+    document.getElementById('qDownloadPdfBtn').addEventListener('click', function () { if (window.__activeQuotationUrl) { var a=document.createElement('a'); a.href=window.__activeQuotationUrl; a.download='Quotation.pdf'; a.target='_blank'; a.click(); } });
+    document.getElementById('qSendEmailBtn').addEventListener('click', function () { shareQuotation('email'); });
+    document.getElementById('qSendWhatsAppBtn').addEventListener('click', function () { shareQuotation('whatsapp'); });
+    document.getElementById('qShareHistoryBtn').addEventListener('click', function () { loadQuotationShareHistory(); });
   }
 
   var PAGE_META = {
@@ -3270,6 +3294,13 @@
     document.getElementById('qDays').value = 1;
     document.getElementById('qSalesPerson').value = l.assignedName || STATE.name || '';
     document.getElementById('qSalesPersonMobile').value = '';
+    document.getElementById('qWorkDuration').value = '';
+    document.getElementById('qCustomDuration').value = '';
+    document.getElementById('qCustomDurationWrap').style.display = 'none';
+    document.getElementById('qRemarks').value = '';
+    document.getElementById('qShareActions').style.display = 'none';
+    document.getElementById('qShareStatus').textContent = '';
+    window.__activeQuotationId = null; window.__activeQuotationUrl = null;
     document.getElementById('qClientRequirement').value = l.clientRequirement || '';
     document.getElementById('qDetailRequirements').value = l.detailRequirements || '';
     document.getElementById('qGstPercent').value = 18;
@@ -3485,6 +3516,8 @@
       days: document.getElementById('qDays').value,
       salesPerson: document.getElementById('qSalesPerson').value.trim(),
       salesPersonMobile: document.getElementById('qSalesPersonMobile').value.trim(),
+      workDuration: document.getElementById('qWorkDuration').value === 'Custom Duration' ? document.getElementById('qCustomDuration').value.trim() : document.getElementById('qWorkDuration').value,
+      remarks: document.getElementById('qRemarks').value.trim(),
       clientRequirement: document.getElementById('qClientRequirement').value.trim(),
       detailRequirements: document.getElementById('qDetailRequirements').value.trim(),
       items: items,
@@ -3529,6 +3562,8 @@
     lines.push('Mobile No. :- ' + p.mobile);
     lines.push('Location: ' + p.location);
     lines.push('Days: ' + p.days);
+    lines.push('Work Duration: ' + (p.workDuration || '—'));
+    if (p.remarks) { lines.push(''); lines.push('REMARKS:'); lines.push(p.remarks); }
     lines.push('');
     lines.push('ITEMS (matches the 6-column PDF):');
     lines.push('S.NO | PARTICULARS | SIZE(Sqft) | QTY | RATE | AMOUNT');
@@ -3565,9 +3600,11 @@
           return;
         }
         toast('Quotation generated successfully!', 'success');
-        // Open the stable in-app quotation URL; it redirects to a fresh signed PDF URL.
-        window.open(res.quotationUrl || res.pdfUrl, '_blank', 'noopener');
-        document.getElementById('quotationModal').style.display = 'none';
+        window.__activeQuotationId = res.quotationId;
+        window.__activeQuotationUrl = res.quotationUrl || res.pdfUrl;
+        document.getElementById('qShareActions').style.display = 'block';
+        document.getElementById('qShareStatus').textContent = 'Quotation saved. Preview or share the latest PDF below.';
+        window.open(window.__activeQuotationUrl, '_blank', 'noopener');
         STATE.pendingFollowUpPayload = null;
         navigate(STATE.page, true);
       })
@@ -3577,6 +3614,40 @@
         else { toast('Server error: ' + (err && err.message ? err.message : 'unknown'), 'error'); console.error('generateQuotation error:', err); }
       })
       .generateQuotation(STATE.token, p);
+  }
+
+  function shareQuotation(method) {
+    var id = window.__activeQuotationId;
+    if (!id) { toast('Generate and save the quotation first.', 'error'); return; }
+    var leadId = document.getElementById('qLeadId').value.trim();
+    var recipient = method === 'email' ? ((window.__leadCache[leadId] || {}).email || '') : document.getElementById('qMobile').value.trim();
+    if (method === 'email' && !recipient) { toast('Registered client email is not available in Lead Details.', 'error'); return; }
+    if (method === 'whatsapp' && !recipient) { toast('Registered client mobile/WhatsApp number is not available.', 'error'); return; }
+    var name = document.getElementById('qCustomerName').value.trim();
+    var qno = id;
+    var subject = 'Quotation ' + qno + ' - Panache Events';
+    var body = 'Dear ' + name + ',\\n\\nPlease find attached your quotation from Panache Events.\\nQuotation No: ' + qno + '\\n\\nRegards,\\nPanache Events';
+    var confirmText = method === 'email' ? ('Send PDF to: ' + recipient + '\\n\\nSubject: ' + subject + '\\n\\n' + body) : ('Send quotation PDF to WhatsApp number: ' + recipient + '?');
+    if (!window.confirm(confirmText)) return;
+    var btn = document.getElementById(method === 'email' ? 'qSendEmailBtn' : 'qSendWhatsAppBtn');
+    var old = btn.textContent; btn.disabled = true; btn.textContent = 'Sending…';
+    fetch('/api/quotation/share', { method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin',
+      body: JSON.stringify({ quotationId:id, method:method, idempotencyKey: (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+'-'+Math.random()), subject:subject, body:body }) })
+      .then(function(r){ return r.json().then(function(d){ if(!r.ok) throw new Error(d.message || 'Sharing failed.'); return d; }); })
+      .then(function(res){ document.getElementById('qShareStatus').textContent = res.message || 'Sharing request completed.'; toast(res.message || 'Quotation sent.', 'success'); })
+      .catch(function(e){ document.getElementById('qShareStatus').textContent = e.message; toast(e.message, 'error'); })
+      .finally(function(){ btn.disabled = false; btn.textContent = old; });
+  }
+
+  function loadQuotationShareHistory() {
+    if (!window.__activeQuotationId) return;
+    fetch('/api/quotation/share?quotationId='+encodeURIComponent(window.__activeQuotationId), {credentials:'same-origin'})
+      .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.message||'Unable to load history');return d;});})
+      .then(function(res){
+        var rows=res.history||[];
+        var msg=rows.length?rows.map(function(x){return [x.method.toUpperCase(),x.recipient,x.status,x.created_at,x.sent_by_email,x.error_details||''].join(' | ');}).join('\\n'):'No sharing history found.';
+        window.alert('Quotation Sharing History\\n\\n'+msg);
+      }).catch(function(e){toast(e.message,'error');});
   }
 
   // ===== CHECKLIST =====
