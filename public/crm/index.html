@@ -1637,7 +1637,7 @@
         ['WHATSAPP_GRAPH_VERSION','WhatsApp Graph API Version','Graph API version used by the WhatsApp Cloud API.']
       ]}
     ];
-    var html = '<div class="panel" style="padding:18px;margin-bottom:14px;"><h3 style="margin:0 0 6px;">Quotation Sharing Integrations</h3><p style="margin:0;color:var(--text-muted);font-size:13px;">These configuration fields have been created. Their current setup status is Pending. Add the values as Production Environment Variables in Vercel; secret values are intentionally not collected or stored in the CRM browser.</p></div>';
+    var html = '<div class="panel" style="padding:18px;margin-bottom:14px;"><h3 style="margin:0 0 6px;">Quotation Sharing Integrations</h3><p style="margin:0;color:var(--text-muted);font-size:13px;">These fields are tracked securely. Live status checks Production Environment Variable presence in Vercel; secret values are never exposed to the browser.</p><div data-config-status style="font-size:12px;font-weight:700;margin-top:8px;">Checking configuration…</div></div>';
     rows.forEach(function(group){
       html += '<div class="panel" style="padding:16px;margin-bottom:14px;"><h3 style="margin:0 0 12px;">'+escapeHtml(group.group)+'</h3>';
       group.items.forEach(function(item){
@@ -1647,6 +1647,31 @@
     });
     html += '<div class="panel" style="padding:14px;font-size:12px;color:var(--text-muted);">Security: API tokens must be added only in Vercel → Project Settings → Environment Variables (Production). Never paste secret keys into lead notes, quotation fields, or public CRM forms. After saving variables, redeploy the Production project.</div>';
     el.innerHTML = html;
+    fetch('/api/settings/quotation-sharing', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function(r) { if (!r.ok) throw new Error('Status unavailable'); return r.json(); })
+      .then(function(status) {
+        var configured = {
+          RESEND_API_KEY: status.email.resendApiKey,
+          QUOTATION_FROM_EMAIL: status.email.senderEmail,
+          WHATSAPP_ACCESS_TOKEN: status.whatsapp.accessToken,
+          WHATSAPP_PHONE_NUMBER_ID: status.whatsapp.phoneNumberId,
+          WHATSAPP_GRAPH_VERSION: status.whatsapp.graphVersion
+        };
+        Array.prototype.forEach.call(el.querySelectorAll('input[readonly]'), function(input) {
+          var key = input.value;
+          var badge = input.parentNode.parentNode.querySelector('span');
+          if (!badge || !Object.prototype.hasOwnProperty.call(configured, key)) return;
+          badge.textContent = configured[key] ? 'CONFIGURED' : 'PENDING';
+          badge.style.background = configured[key] ? '#dcfce7' : '#fff7ed';
+          badge.style.color = configured[key] ? '#166534' : '#c2410c';
+        });
+        var statusNote = el.querySelector('[data-config-status]');
+        if (statusNote) statusNote.textContent = 'Email: ' + (status.email.ready ? 'Ready' : 'Pending') + ' · WhatsApp: ' + (status.whatsapp.ready ? 'Ready' : 'Pending') + '. Environment-variable presence only; provider delivery is not verified.';
+      })
+      .catch(function() {
+        var statusNote = el.querySelector('[data-config-status]');
+        if (statusNote) statusNote.textContent = 'Could not check configuration status. Please refresh or check Vercel Production variables.';
+      });
   }
 
   function navigate(page, forceRefresh) {
