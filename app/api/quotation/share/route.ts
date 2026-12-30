@@ -11,8 +11,9 @@ export async function GET(req:NextRequest){
  const id=req.nextUrl.searchParams.get('quotationId')||''; if(!id)return fail('Quotation ID required.',400);
  const sb=supabaseAdmin(); const {data:q}=await sb.from('quotations').select('id,lead_id').eq('id',id).maybeSingle(); if(!q)return fail('Quotation not found.',404);
  const leads=await fetchScopedLeads(s); const key=String(q.lead_id||'').toLowerCase().replace(/[^a-z0-9]/g,''); if(!leads.has(key)&&!leads.has(q.lead_id))return fail('Access denied.',403);
+ const {data:contact}=await sb.from('leads').select('email,contact').eq('lead_id',q.lead_id).maybeSingle();
  const {data,error}=await sb.from('quotation_sharing_history').select('method,recipient,status,error_details,sent_by_email,created_at,delivered_at,provider_message_id').eq('quotation_id',id).order('created_at',{ascending:false}).limit(100);
- if(error)return fail('Could not load sharing history.',500); return NextResponse.json({success:true,history:data||[]});
+ if(error)return fail('Could not load sharing history.',500); return NextResponse.json({success:true,history:data||[],recipientEmail:contact?.email||'',recipientMobile:contact?.contact||''});
 }
 export async function POST(req:NextRequest){
  const s=await requireSession(req); if(!s)return fail('Session expired.',401);
@@ -21,7 +22,8 @@ export async function POST(req:NextRequest){
  if(!id||!['email','whatsapp'].includes(method)||!/^[a-z0-9-]{12,100}$/i.test(key))return fail('Invalid sharing request.',400);
  const sb=supabaseAdmin(); const {data:q}=await sb.from('quotations').select('*').eq('id',id).maybeSingle();if(!q)return fail('Quotation not found.',404);
  const leads=await fetchScopedLeads(s);const lk=String(q.lead_id||'').toLowerCase().replace(/[^a-z0-9]/g,'');const lead=leads.get(lk)||leads.get(q.lead_id);if(!lead)return fail('Access denied.',403);
- const recipient=method==='email'?String(lead.email||'').trim():String(lead.contact||q.mobile||'').replace(/[^0-9]/g,'');
+ const {data:leadContact}=await sb.from('leads').select('email,contact').eq('lead_id',q.lead_id).maybeSingle();
+ const recipient=method==='email'?String(leadContact?.email||'').trim():String(leadContact?.contact||lead.contact||q.mobile||'').replace(/[^0-9]/g,'');
  if(!recipient)return fail(method==='email'?'Registered client email missing in Lead Details.':'Client WhatsApp/mobile missing in Lead Details.',400);
  if(method==='email'&&(!ENV.RESEND_API_KEY||!ENV.QUOTATION_FROM_EMAIL))return fail('Email is not configured. Add RESEND_API_KEY and QUOTATION_FROM_EMAIL in Vercel Production.',503);
  if(method==='whatsapp'&&(!ENV.WHATSAPP_ACCESS_TOKEN||!ENV.WHATSAPP_PHONE_NUMBER_ID))return fail('WhatsApp Business API is not configured in Vercel Production.',503);
