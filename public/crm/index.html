@@ -866,6 +866,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
           Report Doer
         </div>
+        <div class="nav-item" data-page="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.7 2.9-.2-.1a1.7 1.7 0 0 0-1.9.3l-.1.1h-3.4l-.1-.2a1.7 1.7 0 0 0-1.6-1.1 1.7 1.7 0 0 0-.9.3l-.2.1-2.9-1.7.1-.2a1.7 1.7 0 0 0-.3-1.9l-.1-.1v-3.4l.2-.1a1.7 1.7 0 0 0 1.1-1.6 1.7 1.7 0 0 0-.3-.9l-.1-.2 1.7-2.9.2.1a1.7 1.7 0 0 0 1.9-.3l.1-.1h3.4l.1.2a1.7 1.7 0 0 0 1.6 1.1 1.7 1.7 0 0 0 .9-.3l.2-.1 2.9 1.7-.1.2a1.7 1.7 0 0 0 .3 1.9l.1.1z"/></svg>
+          Settings
+        </div>
         <div id="newUserNavItem" class="nav-item" data-page="userDetails" style="display:none;">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg>
           User Details
@@ -916,6 +920,7 @@
       <div id="viewLocation" class="view" style="display:none;"></div>
       <div id="viewReportDoer" class="view" style="display:none;"></div>
       <div id="viewUserDetails" class="view" style="display:none;"></div>
+      <div id="viewSettings" class="view" style="display:none;"></div>
     </main>
   </div>
 
@@ -1614,8 +1619,35 @@
     checklist: { title: 'Checklist', sub: 'Your assigned recurring tasks' },
     location: { title: 'Live Location Tracking', sub: 'Automatic, permission-based location sharing' },
     reportDoer: { title: 'Report Doer', sub: 'Performance analytics for Doers' },
-    userDetails: { title: 'User Details', sub: 'View and manage CRM user accounts' }
+    userDetails: { title: 'User Details', sub: 'View and manage CRM user accounts' },
+    settings: { title: 'Settings', sub: 'Quotation email and WhatsApp integration setup' }
   };
+
+  function renderSettingsModule() {
+    var el = document.getElementById('viewSettings');
+    if (!el) return;
+    var rows = [
+      {group:'Email PDF Delivery',items:[
+        ['RESEND_API_KEY','Resend API Key','Secret key for sending quotation PDFs as email attachments.'],
+        ['QUOTATION_FROM_EMAIL','Quotation Sender Email','Verified sender address, e.g. sales@panacheevents.in.']
+      ]},
+      {group:'WhatsApp PDF Delivery',items:[
+        ['WHATSAPP_ACCESS_TOKEN','WhatsApp Access Token','Meta WhatsApp Business Cloud API access token.'],
+        ['WHATSAPP_PHONE_NUMBER_ID','WhatsApp Phone Number ID','Phone Number ID from Meta WhatsApp Business.'],
+        ['WHATSAPP_GRAPH_VERSION','WhatsApp Graph API Version','Graph API version used by the WhatsApp Cloud API.']
+      ]}
+    ];
+    var html = '<div class="panel" style="padding:18px;margin-bottom:14px;"><h3 style="margin:0 0 6px;">Quotation Sharing Integrations</h3><p style="margin:0;color:var(--text-muted);font-size:13px;">These configuration fields have been created. Their current setup status is Pending. Add the values as Production Environment Variables in Vercel; secret values are intentionally not collected or stored in the CRM browser.</p></div>';
+    rows.forEach(function(group){
+      html += '<div class="panel" style="padding:16px;margin-bottom:14px;"><h3 style="margin:0 0 12px;">'+escapeHtml(group.group)+'</h3>';
+      group.items.forEach(function(item){
+        html += '<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--border);"><div><div style="font-weight:700;font-size:13px;">'+escapeHtml(item[1])+'</div><div style="font-size:12px;color:var(--text-muted);margin:3px 0 7px;">'+escapeHtml(item[2])+'</div><input readonly value="'+escapeHtml(item[0])+'" aria-label="'+escapeHtml(item[0])+'" style="width:min(100%,440px);padding:8px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-family:monospace;"></div><div style="text-align:right;"><span style="display:inline-block;padding:4px 9px;border-radius:20px;background:#fff7ed;color:#c2410c;font-size:11px;font-weight:700;">PENDING</span><div style="margin-top:8px;"><button type="button" class="btn-secondary" onclick="navigator.clipboard.writeText(\''+item[0]+'\').then(function(){toast(\'Variable name copied\',\'success\')}).catch(function(){toast(\'Clipboard unavailable\',\'error\')})">Copy name</button></div></div></div>';
+      });
+      html += '</div>';
+    });
+    html += '<div class="panel" style="padding:14px;font-size:12px;color:var(--text-muted);">Security: API tokens must be added only in Vercel → Project Settings → Environment Variables (Production). Never paste secret keys into lead notes, quotation fields, or public CRM forms. After saving variables, redeploy the Production project.</div>';
+    el.innerHTML = html;
+  }
 
   function navigate(page, forceRefresh) {
     STATE.page = page;
@@ -1641,6 +1673,7 @@
     else if (page === 'location') renderLocationModule(forceRefresh);
     else if (page === 'reportDoer') renderReportDoerModule(forceRefresh);
     else if (page === 'userDetails') renderUserDetailsModule(forceRefresh);
+    else if (page === 'settings') renderSettingsModule(forceRefresh);
   }
 
   function navigateToLeadWithFilter(filterKey, filterValue) {
