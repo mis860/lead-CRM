@@ -86,8 +86,9 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     spaced('QUOTATION DETAILS', 310, 205, 6.3, bold, INDIGO, 1.1);
     hline(46.5, 285.5, 214.5, BORDER); hline(310, 550, 214.5, BORDER);
     const leftRows: [string, any][] = [['Customer Name', p.customerName], ['Contact Person', p.contactPerson], ['Mobile No.', p.mobile], ['Location', p.location]];
-    const rightRows: [string, any][] = [['Date', p.eventDate], ['Days', p.days], ['Sales Person', p.salesPerson], ['Sales Mobile', p.salesPersonMobile]];
-    leftRows.forEach(([lbl, val], i) => {
+    const rightRows: [string, any][] = [['Date', p.eventDate], ['Days', p.days], ['Work Duration', p.workDuration || '-'], ['Sales Person', p.salesPerson], ['Sales Mobile', p.salesPersonMobile]];
+    Array.from({ length: Math.max(leftRows.length, rightRows.length) }, (_, i) => i).forEach((i) => {
+      const [lbl, val] = leftRows[i] || ['', ''];
       const t = 226.6 + i * 13.9;
       txt(lbl, 46.5, t, 7, bold, GRAY); txt(val, 125, t, 7.4, font, DARK);
       txt(rightRows[i][0], 310, t, 7, bold, GRAY); txt(rightRows[i][1], 388.5, t, 7.4, font, DARK);
@@ -159,6 +160,20 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
       });
       top += 3;
     });
+
+    // ---- client remarks (optional) ----
+    const remarks = String(p.remarks || '').trim();
+    if (remarks) {
+      const remarkLines = wrap(remarks, font, 7.2, 492);
+      const remarkH = 34 + remarkLines.length * 10.5;
+      if (top + remarkH + 8 > LIMIT) newPage();
+      hline(L, R, top, rgb(0.88, 0.9, 0.98), 0.8);
+      spaced('REMARKS', L, top + 15.5, 6.3, bold, INDIGO, 1.1);
+      hline(L, R, top + 25.5, BORDER, 0.6);
+      top += 39;
+      for (const line of remarkLines) { txt(line, 46.5, top, 7.2, font, DARK); top += 10.5; }
+      top += 7;
+    }
 
     // ---- signature card ----
     top += 6;
