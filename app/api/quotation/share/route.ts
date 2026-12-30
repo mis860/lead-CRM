@@ -9,7 +9,7 @@ const fail=(message:string,status:number)=>NextResponse.json({success:false,mess
 export async function GET(req:NextRequest){
  const s=await requireSession(req); if(!s)return fail('Session expired.',401);
  const id=req.nextUrl.searchParams.get('quotationId')||''; if(!id)return fail('Quotation ID required.',400);
- const sb=supabaseAdmin(); const {data:q}=await sb.from('quotations').select('id,lead_id').eq('id',id).maybeSingle(); if(!q)return fail('Quotation not found.',404);
+ const sb=supabaseAdmin(); const {data:q}=await sb.from('quotations').select('id,lead_id,pdf_url,storage_path,quotation_no,customer_name').eq('id',id).maybeSingle(); if(!q)return fail('Quotation not found.',404);
  const leads=await fetchScopedLeads(s); const key=String(q.lead_id||'').toLowerCase().replace(/[^a-z0-9]/g,''); if(!leads.has(key)&&!leads.has(q.lead_id))return fail('Access denied.',403);
  const {data:contact}=await sb.from('leads').select('email,contact,customer_name').eq('lead_id',q.lead_id).maybeSingle();
  let pdfUrl=q.pdf_url||'';
