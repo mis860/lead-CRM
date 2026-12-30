@@ -2669,10 +2669,10 @@
       return db - da;
     });
     var quote = quotes[0];
-    var quoteId = String(quote.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    var customer = String(lead.customerName || 'Client').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    return '<button type="button" class="btn-sm" style="background:#2563eb;color:#fff;" onclick="shareQuotation(\\'email\\',\\'' + escapeHtml(quoteId) + '\\',\\'' + escapeHtml(customer) + '\\',this)">Email PDF</button>' +
-      '<button type="button" class="btn-sm" style="background:#16a34a;color:#fff;" onclick="shareQuotation(\\'whatsapp\\',\\'' + escapeHtml(quoteId) + '\\',\\'' + escapeHtml(customer) + '\\',this)">WhatsApp PDF</button>';
+    var quoteId = String(quote.id).replace(/\\/g, '\\\').replace(/'/g, "\'");
+    var customer = String(lead.customerName || 'Client').replace(/\\/g, '\\\').replace(/'/g, "\'");
+    return '<button type="button" class="btn-sm" style="background:#2563eb;color:#fff;" onclick="shareQuotation(\'email\',\'' + escapeHtml(quoteId) + '\',\'' + escapeHtml(customer) + '\',this)">Email PDF</button>' +
+      '<button type="button" class="btn-sm" style="background:#16a34a;color:#fff;" onclick="shareQuotation(\'whatsapp\',\'' + escapeHtml(quoteId) + '\',\'' + escapeHtml(customer) + '\',this)">WhatsApp PDF</button>';
   }
 
   function renderLeadCards(res) {
