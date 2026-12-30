@@ -13,6 +13,11 @@ export const ENV = {
   SHEET_WEBHOOK_SECRET: process.env.SHEET_WEBHOOK_SECRET || '',
   QUOTATION_HEADER_URL: process.env.QUOTATION_HEADER_URL || '',
   LOGO_URL: process.env.LOGO_URL || '',
+  RESEND_API_KEY: process.env.RESEND_API_KEY || '',
+  QUOTATION_FROM_EMAIL: process.env.QUOTATION_FROM_EMAIL || '',
+  WHATSAPP_ACCESS_TOKEN: process.env.WHATSAPP_ACCESS_TOKEN || '',
+  WHATSAPP_PHONE_NUMBER_ID: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+  WHATSAPP_GRAPH_VERSION: process.env.WHATSAPP_GRAPH_VERSION || 'v21.0',
 };
 
 export function requireEnv(): void {
