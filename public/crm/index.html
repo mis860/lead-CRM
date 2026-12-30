@@ -3623,53 +3623,36 @@
     var old = btn ? btn.textContent : '';
     var statusEl = document.getElementById('qShareStatus');
     function setShareStatus(msg) { if (statusEl) statusEl.textContent = msg; }
-    if (btn) { btn.disabled = true; btn.textContent = 'Preparing PDF…'; }
-    fetch('/api/quotation/share?quotationId=' + encodeURIComponent(id), { credentials: 'same-origin' })
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending PDF…'; }
+    fetch('/api/quotation/share?quotationId=' + encodeURIComponent(id), { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.message || 'Unable to verify client details.'); return d; }); })
       .then(function (info) {
         var recipient = method === 'email' ? info.recipientEmail : info.recipientMobile;
         if (!recipient) throw new Error(method === 'email' ? 'Registered client email is missing in Lead Details.' : 'Registered client WhatsApp/mobile is missing in Lead Details.');
         var phone = String(recipient).replace(/[^0-9]/g, '');
         if (method === 'whatsapp' && phone.length < 10) throw new Error('Registered WhatsApp number is invalid. Please update Lead Details.');
-        var customerInput = document.getElementById('qCustomerName');
-        var name = customerName || (customerInput && customerInput.value.trim()) || info.clientName || 'Client';
+        var name = customerName || info.clientName || 'Client';
         var quoteNo = info.quotationNo || id;
         var subject = 'Quotation ' + quoteNo + ' - Panache Events';
-        var body = 'Dear ' + name + ',\n\nPlease find the quotation PDF from Panache Events.\nQuotation No: ' + quoteNo + '\n\nRegards,\nPanache Events';
-        var confirmText = (method === 'email' ? 'Prepare an email with the latest quotation PDF for ' + recipient + '?' : 'Prepare a WhatsApp message with the latest quotation PDF for +' + phone + '?') + '\n\nReview the recipient and press Send yourself.';
+        var body = 'Dear ' + name + ',\n\nPlease find attached the quotation PDF from Panache Events.\nQuotation No: ' + quoteNo + '\n\nRegards,\nPanache Events';
+        var confirmText = (method === 'email' ? 'Send quotation PDF as an email attachment to ' + recipient + '?' : 'Send quotation PDF as a WhatsApp document to +' + phone + '?') + '\n\nCRM will send the PDF directly. Please verify the recipient before confirming.';
         if (!window.confirm(confirmText)) return null;
-        if (btn) btn.textContent = 'Downloading latest PDF…';
-        return fetch('/api/quotation/' + encodeURIComponent(id) + '?download=1', { credentials: 'same-origin', cache: 'no-store' })
-          .then(function (r) { if (!r.ok) throw new Error('Could not generate/download the latest quotation PDF.'); return r.blob(); })
-          .then(function (blob) {
-            if (blob.type && blob.type.indexOf('pdf') === -1) throw new Error('The generated file is not a PDF. Please regenerate the quotation.');
-            var file = new File([blob], 'Quotation-' + String(quoteNo).replace(/[^a-z0-9._-]/gi, '-') + '.pdf', { type: 'application/pdf' });
-            return fetch('/api/quotation/share', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
-              body: JSON.stringify({ quotationId: id, method: method, manual: true, idempotencyKey: (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random()) })
-            }).then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.message || 'Could not record sharing attempt.'); return d; }); })
-              .then(function () {
-                var shareText = 'Quotation ' + quoteNo + ' from Panache Events';
-                if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-                  return navigator.share({ files: [file], title: subject, text: shareText }).then(function () {
-                    var msg = 'PDF share sheet opened. Check the selected recipient and confirm Send in your email/WhatsApp app. CRM cannot confirm final delivery.';
-                    setShareStatus(msg); toast(msg, 'success');
-                  }).catch(function (e) {
-                    if (e && e.name === 'AbortError') { setShareStatus('Sharing cancelled. No delivery was confirmed.'); return; }
-                    throw e;
-                  });
-                }
-                var url = URL.createObjectURL(file);
-                var a = document.createElement('a'); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-                setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
-                var composeUrl = method === 'email'
-                  ? 'mailto:' + encodeURIComponent(recipient) + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body + '\nPDF downloaded: please attach the downloaded file.')
-                  : 'https://wa.me/' + phone + '?text=' + encodeURIComponent(body + '\nPlease attach the downloaded quotation PDF before sending.');
-                window.open(composeUrl, '_blank', 'noopener');
-                var fallbackMsg = 'Quotation PDF downloaded and ' + (method === 'email' ? 'email' : 'WhatsApp') + ' draft opened. Attach the downloaded PDF and press Send.';
-                setShareStatus(fallbackMsg + ' Delivery is not confirmed by CRM.'); toast(fallbackMsg, 'success');
-              });
+        setShareStatus('Sending quotation PDF…');
+        return fetch('/api/quotation/share', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+          body: JSON.stringify({
+            quotationId: id, method: method, subject: subject, body: body,
+            idempotencyKey: (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random())
+          })
+        }).then(function (r) {
+          return r.json().then(function (d) {
+            if (!r.ok) throw new Error(d.message || (method === 'whatsapp' ? 'WhatsApp Business API is not configured.' : 'Email sending failed.'));
+            var msg = d.message || ('Quotation PDF sent to ' + recipient + '.');
+            setShareStatus(msg + (d.providerMessageId ? ' Reference: ' + d.providerMessageId : ''));
+            toast(msg, 'success');
+            return d;
           });
+        });
       })
       .catch(function (e) { setShareStatus(e.message); toast(e.message, 'error'); })
       .finally(function () { if (btn) { btn.disabled = false; btn.textContent = old; } });
