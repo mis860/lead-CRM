@@ -1130,8 +1130,8 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn-secondary" id="qOpenPdfBtn">Preview Quotation</button>
           <button type="button" class="btn-secondary" id="qDownloadPdfBtn">Download PDF</button>
-          <button type="button" class="btn-secondary" id="qSendEmailBtn">Send PDF via Email (Manual)</button>
-          <button type="button" class="btn-secondary" id="qSendWhatsAppBtn">Send PDF via WhatsApp (Manual)</button>
+          <button type="button" class="btn-secondary" id="qSendEmailBtn">Send PDF via Email</button>
+          <button type="button" class="btn-secondary" id="qSendWhatsAppBtn">Send PDF via WhatsApp</button>
           <button type="button" class="btn-secondary" id="qShareHistoryBtn">View Sharing History</button>
         </div>
         <div id="qShareStatus" style="font-size:12px;margin-top:8px;color:var(--text-muted);"></div>
@@ -2660,6 +2660,21 @@
     document.querySelectorAll('#leadViewToggle button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
   }
 
+  function renderLeadQuotationShareActions(lead) {
+    var quotes = (lead && Array.isArray(lead.quotations) ? lead.quotations : []).filter(function(q) { return q && q.id; }).slice();
+    if (!quotes.length) return '';
+    quotes.sort(function(a, b) {
+      var da = new Date(a.createdAt || 0).getTime() || 0;
+      var db = new Date(b.createdAt || 0).getTime() || 0;
+      return db - da;
+    });
+    var quote = quotes[0];
+    var quoteId = String(quote.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    var customer = String(lead.customerName || 'Client').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    return '<button type="button" class="btn-sm" style="background:#2563eb;color:#fff;" onclick="shareQuotation(\\'email\\',\\'' + escapeHtml(quoteId) + '\\',\\'' + escapeHtml(customer) + '\\',this)">Email PDF</button>' +
+      '<button type="button" class="btn-sm" style="background:#16a34a;color:#fff;" onclick="shareQuotation(\\'whatsapp\\',\\'' + escapeHtml(quoteId) + '\\',\\'' + escapeHtml(customer) + '\\',this)">WhatsApp PDF</button>';
+  }
+
   function renderLeadCards(res) {
     var wrap = document.querySelector('#viewLead .table-wrap');
     if (!wrap) return;
@@ -2683,6 +2698,7 @@
           '<button class="btn-sm success" onclick="window.__followUp(\'' + k + '\')">Follow</button>' +
           '<button class="btn-sm warning" onclick="window.__followHistory(\'' + k + '\')">History</button>' +
           '<button class="btn-sm" onclick="window.__assignLead(\'' + k + '\')">Assign</button>' +
+          renderLeadQuotationShareActions(l) +
         '</div></div>';
     }).join('');
   }
@@ -2830,13 +2846,14 @@
           '<td class="clip-cell"><span class="clip" data-full="' + escapeHtml(l.lastFollowUpDecision || '') + '">' + escapeHtml(l.lastFollowUpDecision || '—') + '</span></td>' +
           '<td>' + escapeHtml(l.nextFollowUpDate || '—') + '</td>' +
           '<td><span class="badge ' + statusBadgeClass + '">' + escapeHtml(statusDisplay) + '</span></td>' +
-          '<td>' + ((l.quotations && l.quotations.length) ? l.quotations.map(function (q) { var nm = String(l.customerName || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); return '<div style="min-width:112px;margin-bottom:5px;"><a href="' + escapeHtml(q.url) + '" target="_blank" rel="noopener" style="color:#4f46e5;font-weight:600;text-decoration:underline;">Click Here</a>' + (q.createdAt ? ' <small style="color:var(--muted);">' + escapeHtml(formatLeadDate(q.createdAt)) + '</small>' : '') + '<div style="display:flex;gap:3px;margin-top:3px;flex-wrap:wrap;"><button type="button" class="btn-sm" style="font-size:10px;padding:3px 6px;background:#2563eb;color:#fff;" onclick="shareQuotation(\\'email\\',\\'' + escapeHtml(q.id) + '\\',\\'' + escapeHtml(nm) + '\\',this)">Email PDF</button><button type="button" class="btn-sm" style="font-size:10px;padding:3px 6px;background:#16a34a;color:#fff;" onclick="shareQuotation(\\'whatsapp\\',\\'' + escapeHtml(q.id) + '\\',\\'' + escapeHtml(nm) + '\\',this)">WhatsApp</button></div></div>'; }).join('') : (l.quotationUrl ? '<a href="' + escapeHtml(l.quotationUrl) + '" target="_blank" rel="noopener" style="color:#4f46e5;font-weight:600;text-decoration:underline;">Click Here</a>' : '—')) + '</td>' +
+          '<td>' + ((l.quotations && l.quotations.length) ? l.quotations.map(function (q) { var nm = String(l.customerName || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); return '<div style="min-width:112px;margin-bottom:5px;"><a href="' + escapeHtml(q.url) + '" target="_blank" rel="noopener" style="color:#4f46e5;font-weight:600;text-decoration:underline;">Click Here</a>' + (q.createdAt ? ' <small style="color:var(--muted);">' + escapeHtml(formatLeadDate(q.createdAt)) + '</small>' : '') + </div>'; }).join('') : (l.quotationUrl ? '<a href="' + escapeHtml(l.quotationUrl) + '" target="_blank" rel="noopener" style="color:#4f46e5;font-weight:600;text-decoration:underline;">Click Here</a>' : '—')) + '</td>' +
           '<td>' +
             '<div class="action-buttons">' +
               '<button class="btn-sm primary" onclick="window.__viewLead(\'' + escapeHtml(rowKey) + '\')">View</button>' +
               '<button class="btn-sm success" onclick="window.__followUp(\'' + escapeHtml(rowKey) + '\')">Follow</button>' +
               '<button class="btn-sm warning" onclick="window.__followHistory(\'' + escapeHtml(rowKey) + '\')">History</button>' +
               '<button class="btn-sm" onclick="window.__assignLead(\'' + escapeHtml(rowKey) + '\')">Assign</button>' +
+              renderLeadQuotationShareActions(l) +
             '</div>' +
           '</td>' +
         '</tr>';
@@ -3691,8 +3708,10 @@
         if (method === 'whatsapp' && phone.length < 10) throw new Error('Registered WhatsApp number is invalid. Please update Lead Details.');
         var name = customerName || info.clientName || 'Client';
         var quoteNo = info.quotationNo || id;
-        var subject = 'Quotation ' + quoteNo + ' - Panache Events';
-        var body = 'Dear ' + name + ',\n\nPlease find attached the quotation PDF from Panache Events.\nQuotation No: ' + quoteNo + '\n\nRegards,\nPanache Events';
+        var subject = 'Your Quotation from Panache Events | Quotation No. ' + quoteNo;
+        var body = method === 'email'
+          ? 'Dear ' + name + ',\\n\\nGreetings from Panache Events.\\n\\nThank you for considering us for your upcoming event. Please find attached your quotation (Quotation No. ' + quoteNo + '), prepared based on the requirements shared with our team.\\n\\nKindly review the attached document at your convenience. If you have any questions or would like to discuss any changes, please reply to this email. Our team will be happy to assist you.\\n\\nWe look forward to the opportunity to be a part of your special occasion.\\n\\nWarm regards,\\nSales Team\\nPanache Events'
+          : 'Dear ' + name + ',\\n\\nGreetings from Panache Events!\\n\\nAs discussed, please find attached your quotation (Quotation No. ' + quoteNo + ') for your event requirements.\\n\\nKindly review the attached PDF. If you have any questions or would like any changes, please let us know. We will be happy to assist you.\\n\\nRegards,\\nTeam Panache Events';
         var confirmText = (method === 'email' ? 'Send quotation PDF as an email attachment to ' + recipient + '?' : 'Send quotation PDF as a WhatsApp document to +' + phone + '?') + '\n\nCRM will send the PDF directly. Please verify the recipient before confirming.';
         if (!window.confirm(confirmText)) return null;
         setShareStatus('Sending quotation PDF…');
