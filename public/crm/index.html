@@ -3619,24 +3619,26 @@
   function shareQuotation(method) {
     var id = window.__activeQuotationId;
     if (!id) { toast('Generate and save the quotation first.', 'error'); return; }
-    var leadId = document.getElementById('qLeadId').value.trim();
-    var recipient = method === 'email' ? ((window.__leadCache[leadId] || {}).email || '') : document.getElementById('qMobile').value.trim();
-    if (method === 'email' && !recipient) { toast('Registered client email is not available in Lead Details.', 'error'); return; }
-    if (method === 'whatsapp' && !recipient) { toast('Registered client mobile/WhatsApp number is not available.', 'error'); return; }
-    var name = document.getElementById('qCustomerName').value.trim();
-    var qno = id;
-    var subject = 'Quotation ' + qno + ' - Panache Events';
-    var body = 'Dear ' + name + ',\\n\\nPlease find attached your quotation from Panache Events.\\nQuotation No: ' + qno + '\\n\\nRegards,\\nPanache Events';
-    var confirmText = method === 'email' ? ('Send PDF to: ' + recipient + '\\n\\nSubject: ' + subject + '\\n\\n' + body) : ('Send quotation PDF to WhatsApp number: ' + recipient + '?');
-    if (!window.confirm(confirmText)) return;
     var btn = document.getElementById(method === 'email' ? 'qSendEmailBtn' : 'qSendWhatsAppBtn');
-    var old = btn.textContent; btn.disabled = true; btn.textContent = 'Sending…';
-    fetch('/api/quotation/share', { method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin',
-      body: JSON.stringify({ quotationId:id, method:method, idempotencyKey: (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+'-'+Math.random()), subject:subject, body:body }) })
-      .then(function(r){ return r.json().then(function(d){ if(!r.ok) throw new Error(d.message || 'Sharing failed.'); return d; }); })
-      .then(function(res){ document.getElementById('qShareStatus').textContent = res.message || 'Sharing request completed.'; toast(res.message || 'Quotation sent.', 'success'); })
-      .catch(function(e){ document.getElementById('qShareStatus').textContent = e.message; toast(e.message, 'error'); })
-      .finally(function(){ btn.disabled = false; btn.textContent = old; });
+    var old = btn.textContent; btn.disabled = true; btn.textContent = 'Checking…';
+    fetch('/api/quotation/share?quotationId='+encodeURIComponent(id), {credentials:'same-origin'})
+      .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.message||'Unable to verify client details.');return d;});})
+      .then(function(info){
+        var recipient = method === 'email' ? info.recipientEmail : info.recipientMobile;
+        if (!recipient) throw new Error(method === 'email' ? 'Registered client email is missing in Lead Details.' : 'Registered client WhatsApp/mobile is missing in Lead Details.');
+        var name = document.getElementById('qCustomerName').value.trim();
+        var subject = 'Quotation ' + id + ' - Panache Events';
+        var body = 'Dear ' + name + ',\\n\\nPlease find attached your quotation from Panache Events.\\nQuotation No: ' + id + '\\n\\nRegards,\\nPanache Events';
+        var prompt = method === 'email' ? ('Send PDF to registered email: ' + recipient + '\\n\\nSubject: ' + subject + '\\n\\n' + body) : ('Send quotation PDF to registered WhatsApp number: ' + recipient + '?');
+        if (!window.confirm(prompt)) return;
+        btn.textContent = 'Sending…';
+        return fetch('/api/quotation/share', {method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
+          body:JSON.stringify({quotationId:id,method:method,idempotencyKey:(window.crypto&&crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random()),subject:subject,body:body})})
+          .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.message||'Sharing failed.');return d;});})
+          .then(function(res){document.getElementById('qShareStatus').textContent=res.message||'Sharing request completed.';toast(res.message||'Quotation sent.','success');});
+      })
+      .catch(function(e){document.getElementById('qShareStatus').textContent=e.message;toast(e.message,'error');})
+      .finally(function(){btn.disabled=false;btn.textContent=old;});
   }
 
   function loadQuotationShareHistory() {
