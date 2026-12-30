@@ -31,9 +31,25 @@ export async function POST(req:NextRequest){
  const {data:recent}=await sb.from('quotation_sharing_history').select('id').eq('quotation_id',id).eq('method',method).eq('recipient',recipient).in('status',['pending','sent','delivered','read']).gte('created_at',new Date(Date.now()-120000).toISOString()).limit(1);if(recent?.length)return fail('Recent send detected. Check Sharing History before retrying.',409);
  const {data:log,error:le}=await sb.from('quotation_sharing_history').insert({quotation_id:id,lead_id:q.lead_id,lead_name:q.customer_name||'',quotation_no:q.quotation_no||id,method,recipient,status:'pending',idempotency_key:key,sent_by:s.userId,sent_by_email:s.email}).select('id').single();if(le||!log)return fail('Could not create audit record.',500);
  try{
-  if(!q.storage_path)throw new Error('PDF is unavailable in Supabase Storage for this historical quotation.');
-  const {data:file,error}=await sb.storage.from(ENV.QUOTATIONS_BUCKET).download(q.storage_path);if(error||!file)throw new Error('Could not retrieve latest quotation PDF.');
-  const bytes=Buffer.from(await file.arrayBuffer());const filename=('Quotation-'+(q.quotation_no||id)).replace(/[^a-z0-9._-]/gi,'-')+'.pdf';let providerId='';
+  let bytes:Buffer;
+  if(q.storage_path){
+   const {data:file,error}=await sb.storage.from(ENV.QUOTATIONS_BUCKET).download(q.storage_path);
+   if(error||!file)throw new Error('Could not retrieve quotation PDF from Supabase Storage.');
+   bytes=Buffer.from(await file.arrayBuffer());
+  }else if(q.pdf_url){
+   // Historical quotations may still point to a Google Drive PDF. Only allow
+   // the known Drive host and extract a file ID; never fetch arbitrary URLs.
+   let driveUrl:URL;
+   try{driveUrl=new URL(q.pdf_url)}catch{throw new Error('Stored quotation PDF link is invalid.')}
+   if(!['drive.google.com','www.drive.google.com'].includes(driveUrl.hostname))throw new Error('Historical PDF link host is not supported.');
+   const fileId=driveUrl.pathname.match(/\\/file\\/d\\/([^/]+)/)?.[1]||driveUrl.searchParams.get('id');
+   if(!fileId)throw new Error('Could not identify the historical Google Drive PDF.');
+   const driveRes=await fetch('https://drive.google.com/uc?export=download&id='+encodeURIComponent(fileId),{redirect:'follow'});
+   if(!driveRes.ok)throw new Error('Could not download the historical PDF from Google Drive. Check that the file is shared for access.');
+   bytes=Buffer.from(await driveRes.arrayBuffer());
+   if(bytes.subarray(0,5).toString()!=='%PDF-')throw new Error('Google Drive did not return a PDF. Check file access or download restrictions.');
+  }else throw new Error('Quotation PDF is unavailable. Regenerate this quotation before sharing.');
+  const filename=('Quotation-'+(q.quotation_no||id)).replace(/[^a-z0-9._-]/gi,'-')+'.pdf';let providerId='';
   if(method==='email'){
    const res=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+ENV.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:ENV.QUOTATION_FROM_EMAIL,to:[recipient],subject:String(b.subject||'Quotation - Panache Events'),text:String(b.body||'Please find attached your quotation from Panache Events.'),attachments:[{filename,content:bytes.toString('base64')}]})});
    const data:any=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.message||'Email provider error '+res.status);providerId=data.id||'';
