@@ -2772,7 +2772,7 @@
           '<td class="clip-cell"><span class="clip" data-full="' + escapeHtml(l.lastFollowUpDecision || '') + '">' + escapeHtml(l.lastFollowUpDecision || '—') + '</span></td>' +
           '<td>' + escapeHtml(l.nextFollowUpDate || '—') + '</td>' +
           '<td><span class="badge ' + statusBadgeClass + '">' + escapeHtml(statusDisplay) + '</span></td>' +
-          '<td>' + ((l.quotations && l.quotations.length) ? l.quotations.map(function (q) { return '<div><a href="' + escapeHtml(q.url) + '" target="_blank" rel="noopener" style="color:#4f46e5;font-weight:600;text-decoration:underline;">Click Here</a>' + (q.createdAt ? ' <small style="color:var(--muted);">' + escapeHtml(formatLeadDate(q.createdAt)) + '</small>' : '') + '</div>'; }).join('') : (l.quotationUrl ? '<a href="' + escapeHtml(l.quotationUrl) + '" target="_blank" rel="noopener" style="color:#4f46e5;font-weight:600;text-decoration:underline;">Click Here</a>' : '—')) + '</td>' +
+          '<td>' + ((l.quotations && l.quotations.length) ? l.quotations.map(function (q) { var nm = String(l.customerName || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); return '<div style="min-width:112px;margin-bottom:5px;"><a href="' + escapeHtml(q.url) + '" target="_blank" rel="noopener" style="color:#4f46e5;font-weight:600;text-decoration:underline;">Click Here</a>' + (q.createdAt ? ' <small style="color:var(--muted);">' + escapeHtml(formatLeadDate(q.createdAt)) + '</small>' : '') + '<div style="display:flex;gap:3px;margin-top:3px;flex-wrap:wrap;"><button type="button" class="btn-sm" style="font-size:10px;padding:3px 6px;background:#2563eb;color:#fff;" onclick="shareQuotation(\\'email\\',\\'' + escapeHtml(q.id) + '\\',\\'' + escapeHtml(nm) + '\\',this)">Email PDF</button><button type="button" class="btn-sm" style="font-size:10px;padding:3px 6px;background:#16a34a;color:#fff;" onclick="shareQuotation(\\'whatsapp\\',\\'' + escapeHtml(q.id) + '\\',\\'' + escapeHtml(nm) + '\\',this)">WhatsApp</button></div></div>'; }).join('') : (l.quotationUrl ? '<a href="' + escapeHtml(l.quotationUrl) + '" target="_blank" rel="noopener" style="color:#4f46e5;font-weight:600;text-decoration:underline;">Click Here</a>' : '—')) + '</td>' +
           '<td>' +
             '<div class="action-buttons">' +
               '<button class="btn-sm primary" onclick="window.__viewLead(\'' + escapeHtml(rowKey) + '\')">View</button>' +
@@ -3616,12 +3616,14 @@
       .generateQuotation(STATE.token, p);
   }
 
-  function shareQuotation(method) {
-    var id = window.__activeQuotationId;
+  function shareQuotation(method, quotationId, customerName, triggerBtn) {
+    var id = quotationId || window.__activeQuotationId;
     if (!id) { toast('Generate and save the quotation first.', 'error'); return; }
-    var btn = document.getElementById(method === 'email' ? 'qSendEmailBtn' : 'qSendWhatsAppBtn');
-    var old = btn.textContent; btn.disabled = true; btn.textContent = 'Preparing PDF…';
-    var composeWindow = null;
+    var btn = triggerBtn || document.getElementById(method === 'email' ? 'qSendEmailBtn' : 'qSendWhatsAppBtn');
+    var old = btn ? btn.textContent : '';
+    var statusEl = document.getElementById('qShareStatus');
+    function setShareStatus(msg) { if (statusEl) statusEl.textContent = msg; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Preparing PDF…'; }
     fetch('/api/quotation/share?quotationId=' + encodeURIComponent(id), { credentials: 'same-origin' })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.message || 'Unable to verify client details.'); return d; }); })
       .then(function (info) {
@@ -3629,13 +3631,14 @@
         if (!recipient) throw new Error(method === 'email' ? 'Registered client email is missing in Lead Details.' : 'Registered client WhatsApp/mobile is missing in Lead Details.');
         var phone = String(recipient).replace(/[^0-9]/g, '');
         if (method === 'whatsapp' && phone.length < 10) throw new Error('Registered WhatsApp number is invalid. Please update Lead Details.');
-        var name = document.getElementById('qCustomerName').value.trim() || info.clientName || 'Client';
+        var customerInput = document.getElementById('qCustomerName');
+        var name = customerName || (customerInput && customerInput.value.trim()) || info.clientName || 'Client';
         var quoteNo = info.quotationNo || id;
         var subject = 'Quotation ' + quoteNo + ' - Panache Events';
         var body = 'Dear ' + name + ',\n\nPlease find the quotation PDF from Panache Events.\nQuotation No: ' + quoteNo + '\n\nRegards,\nPanache Events';
-        var confirmText = (method === 'email' ? 'Prepare an email with the latest quotation PDF for ' + recipient + '?' : 'Prepare a WhatsApp message with the latest quotation PDF for +' + phone + '?') + '\n\nYour device may open its share sheet. Review the recipient and press Send yourself.';
+        var confirmText = (method === 'email' ? 'Prepare an email with the latest quotation PDF for ' + recipient + '?' : 'Prepare a WhatsApp message with the latest quotation PDF for +' + phone + '?') + '\n\nReview the recipient and press Send yourself.';
         if (!window.confirm(confirmText)) return null;
-        btn.textContent = 'Downloading latest PDF…';
+        if (btn) btn.textContent = 'Downloading latest PDF…';
         return fetch('/api/quotation/' + encodeURIComponent(id) + '?download=1', { credentials: 'same-origin', cache: 'no-store' })
           .then(function (r) { if (!r.ok) throw new Error('Could not generate/download the latest quotation PDF.'); return r.blob(); })
           .then(function (blob) {
@@ -3650,10 +3653,9 @@
                 if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
                   return navigator.share({ files: [file], title: subject, text: shareText }).then(function () {
                     var msg = 'PDF share sheet opened. Check the selected recipient and confirm Send in your email/WhatsApp app. CRM cannot confirm final delivery.';
-                    document.getElementById('qShareStatus').textContent = msg;
-                    toast(msg, 'success');
+                    setShareStatus(msg); toast(msg, 'success');
                   }).catch(function (e) {
-                    if (e && e.name === 'AbortError') { document.getElementById('qShareStatus').textContent = 'Sharing cancelled. No delivery was confirmed.'; return; }
+                    if (e && e.name === 'AbortError') { setShareStatus('Sharing cancelled. No delivery was confirmed.'); return; }
                     throw e;
                   });
                 }
@@ -3665,13 +3667,12 @@
                   : 'https://wa.me/' + phone + '?text=' + encodeURIComponent(body + '\nPlease attach the downloaded quotation PDF before sending.');
                 window.open(composeUrl, '_blank', 'noopener');
                 var fallbackMsg = 'Quotation PDF downloaded and ' + (method === 'email' ? 'email' : 'WhatsApp') + ' draft opened. Attach the downloaded PDF and press Send.';
-                document.getElementById('qShareStatus').textContent = fallbackMsg + ' Delivery is not confirmed by CRM.';
-                toast(fallbackMsg, 'success');
+                setShareStatus(fallbackMsg + ' Delivery is not confirmed by CRM.'); toast(fallbackMsg, 'success');
               });
           });
       })
-      .catch(function (e) { document.getElementById('qShareStatus').textContent = e.message; toast(e.message, 'error'); })
-      .finally(function () { btn.disabled = false; btn.textContent = old; });
+      .catch(function (e) { setShareStatus(e.message); toast(e.message, 'error'); })
+      .finally(function () { if (btn) { btn.disabled = false; btn.textContent = old; } });
   }
 
   function loadQuotationShareHistory() {
