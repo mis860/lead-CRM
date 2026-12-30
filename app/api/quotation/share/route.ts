@@ -1,0 +1,47 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { requireSession } from '@/lib/auth';
+import { supabaseAdmin } from '@/lib/supabase';
+import { ENV } from '@/lib/env';
+import { fetchScopedLeads } from '@/lib/rpc/leads';
+export const runtime='nodejs';
+export const dynamic='force-dynamic';
+const fail=(message:string,status:number)=>NextResponse.json({success:false,message},{status});
+export async function GET(req:NextRequest){
+ const s=await requireSession(req); if(!s)return fail('Session expired.',401);
+ const id=req.nextUrl.searchParams.get('quotationId')||''; if(!id)return fail('Quotation ID required.',400);
+ const sb=supabaseAdmin(); const {data:q}=await sb.from('quotations').select('id,lead_id').eq('id',id).maybeSingle(); if(!q)return fail('Quotation not found.',404);
+ const leads=await fetchScopedLeads(s); const key=String(q.lead_id||'').toLowerCase().replace(/[^a-z0-9]/g,''); if(!leads.has(key)&&!leads.has(q.lead_id))return fail('Access denied.',403);
+ const {data,error}=await sb.from('quotation_sharing_history').select('method,recipient,status,error_details,sent_by_email,created_at,delivered_at,provider_message_id').eq('quotation_id',id).order('created_at',{ascending:false}).limit(100);
+ if(error)return fail('Could not load sharing history.',500); return NextResponse.json({success:true,history:data||[]});
+}
+export async function POST(req:NextRequest){
+ const s=await requireSession(req); if(!s)return fail('Session expired.',401);
+ let b:any;try{b=await req.json()}catch{return fail('Invalid request.',400)}
+ const id=String(b.quotationId||''),method=String(b.method||''),key=String(b.idempotencyKey||'');
+ if(!id||!['email','whatsapp'].includes(method)||!/^[a-z0-9-]{12,100}$/i.test(key))return fail('Invalid sharing request.',400);
+ const sb=supabaseAdmin(); const {data:q}=await sb.from('quotations').select('*').eq('id',id).maybeSingle();if(!q)return fail('Quotation not found.',404);
+ const leads=await fetchScopedLeads(s);const lk=String(q.lead_id||'').toLowerCase().replace(/[^a-z0-9]/g,'');const lead=leads.get(lk)||leads.get(q.lead_id);if(!lead)return fail('Access denied.',403);
+ const recipient=method==='email'?String(lead.email||'').trim():String(lead.contact||q.mobile||'').replace(/[^0-9]/g,'');
+ if(!recipient)return fail(method==='email'?'Registered client email missing in Lead Details.':'Client WhatsApp/mobile missing in Lead Details.',400);
+ if(method==='email'&&(!ENV.RESEND_API_KEY||!ENV.QUOTATION_FROM_EMAIL))return fail('Email is not configured. Add RESEND_API_KEY and QUOTATION_FROM_EMAIL in Vercel Production.',503);
+ if(method==='whatsapp'&&(!ENV.WHATSAPP_ACCESS_TOKEN||!ENV.WHATSAPP_PHONE_NUMBER_ID))return fail('WhatsApp Business API is not configured in Vercel Production.',503);
+ const {data:dup}=await sb.from('quotation_sharing_history').select('id').eq('idempotency_key',key).maybeSingle();if(dup)return fail('Duplicate request blocked. Check Sharing History.',409);
+ const {data:recent}=await sb.from('quotation_sharing_history').select('id').eq('quotation_id',id).eq('method',method).eq('recipient',recipient).in('status',['pending','sent','delivered','read']).gte('created_at',new Date(Date.now()-120000).toISOString()).limit(1);if(recent?.length)return fail('Recent send detected. Check Sharing History before retrying.',409);
+ const {data:log,error:le}=await sb.from('quotation_sharing_history').insert({quotation_id:id,lead_id:q.lead_id,lead_name:q.customer_name||'',quotation_no:q.quotation_no||id,method,recipient,status:'pending',idempotency_key:key,sent_by:s.userId,sent_by_email:s.email}).select('id').single();if(le||!log)return fail('Could not create audit record.',500);
+ try{
+  if(!q.storage_path)throw new Error('PDF is unavailable in Supabase Storage for this historical quotation.');
+  const {data:file,error}=await sb.storage.from(ENV.QUOTATIONS_BUCKET).download(q.storage_path);if(error||!file)throw new Error('Could not retrieve latest quotation PDF.');
+  const bytes=Buffer.from(await file.arrayBuffer());const filename=('Quotation-'+(q.quotation_no||id)).replace(/[^a-z0-9._-]/gi,'-')+'.pdf';let providerId='';
+  if(method==='email'){
+   const res=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+ENV.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:ENV.QUOTATION_FROM_EMAIL,to:[recipient],subject:String(b.subject||'Quotation - Panache Events'),text:String(b.body||'Please find attached your quotation from Panache Events.'),attachments:[{filename,content:bytes.toString('base64')}]})});
+   const data:any=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.message||'Email provider error '+res.status);providerId=data.id||'';
+  }else{
+   const base='https://graph.facebook.com/'+ENV.WHATSAPP_GRAPH_VERSION;
+   const form=new FormData();form.append('messaging_product','whatsapp');form.append('type','application/pdf');form.append('file',new Blob([bytes],{type:'application/pdf'}),filename);
+   const upload=await fetch(base+'/'+ENV.WHATSAPP_PHONE_NUMBER_ID+'/media',{method:'POST',headers:{Authorization:'Bearer '+ENV.WHATSAPP_ACCESS_TOKEN},body:form});const up:any=await upload.json().catch(()=>({}));if(!upload.ok||!up.id)throw new Error(up.error?.message||'WhatsApp upload failed.');
+   const send=await fetch(base+'/'+ENV.WHATSAPP_PHONE_NUMBER_ID+'/messages',{method:'POST',headers:{Authorization:'Bearer '+ENV.WHATSAPP_ACCESS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({messaging_product:'whatsapp',to:recipient,type:'document',document:{id:up.id,filename,caption:'Quotation from Panache Events'}})});const out:any=await send.json().catch(()=>({}));if(!send.ok)throw new Error(out.error?.message||'WhatsApp send failed.');providerId=out.messages?.[0]?.id||'';
+  }
+  await sb.from('quotation_sharing_history').update({status:'sent',provider_message_id:providerId||null}).eq('id',log.id);
+  return NextResponse.json({success:true,message:'Quotation submitted to '+method+' provider.',providerMessageId:providerId});
+ }catch(e:any){const message=String(e?.message||'Delivery failed.').slice(0,900);await sb.from('quotation_sharing_history').update({status:'failed',error_details:message}).eq('id',log.id);return fail(message,502)}
+}
