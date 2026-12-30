@@ -1125,8 +1125,8 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn-secondary" id="qOpenPdfBtn">Preview Quotation</button>
           <button type="button" class="btn-secondary" id="qDownloadPdfBtn">Download PDF</button>
-          <button type="button" class="btn-secondary" id="qSendEmailBtn">Send PDF via Email</button>
-          <button type="button" class="btn-secondary" id="qSendWhatsAppBtn">Send PDF via WhatsApp</button>
+          <button type="button" class="btn-secondary" id="qSendEmailBtn">Send PDF via Email (Manual)</button>
+          <button type="button" class="btn-secondary" id="qSendWhatsAppBtn">Send PDF via WhatsApp (Manual)</button>
           <button type="button" class="btn-secondary" id="qShareHistoryBtn">View Sharing History</button>
         </div>
         <div id="qShareStatus" style="font-size:12px;margin-top:8px;color:var(--text-muted);"></div>
@@ -3620,24 +3620,37 @@
     var id = window.__activeQuotationId;
     if (!id) { toast('Generate and save the quotation first.', 'error'); return; }
     var btn = document.getElementById(method === 'email' ? 'qSendEmailBtn' : 'qSendWhatsAppBtn');
-    var old = btn.textContent; btn.disabled = true; btn.textContent = 'Checking…';
+    var old = btn.textContent; btn.disabled = true; btn.textContent = 'Preparing…';
+    // Open a blank tab synchronously so browser popup protection does not block the user's chosen app.
+    var composeWindow = window.open('about:blank', '_blank');
     fetch('/api/quotation/share?quotationId='+encodeURIComponent(id), {credentials:'same-origin'})
       .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.message||'Unable to verify client details.');return d;});})
       .then(function(info){
         var recipient = method === 'email' ? info.recipientEmail : info.recipientMobile;
         if (!recipient) throw new Error(method === 'email' ? 'Registered client email is missing in Lead Details.' : 'Registered client WhatsApp/mobile is missing in Lead Details.');
-        var name = document.getElementById('qCustomerName').value.trim();
-        var subject = 'Quotation ' + id + ' - Panache Events';
-        var body = 'Dear ' + name + ',\\n\\nPlease find attached your quotation from Panache Events.\\nQuotation No: ' + id + '\\n\\nRegards,\\nPanache Events';
-        var prompt = method === 'email' ? ('Send PDF to registered email: ' + recipient + '\\n\\nSubject: ' + subject + '\\n\\n' + body) : ('Send quotation PDF to registered WhatsApp number: ' + recipient + '?');
-        if (!window.confirm(prompt)) return;
-        btn.textContent = 'Sending…';
+        if (!info.pdfUrl) throw new Error('Quotation PDF link is unavailable. Regenerate the quotation and try again.');
+        var name = document.getElementById('qCustomerName').value.trim() || info.clientName || 'Client';
+        var quoteNo = info.quotationNo || id;
+        var subject = 'Quotation ' + quoteNo + ' - Panache Events';
+        var pdfDownload = window.location.origin + '/api/quotation/' + encodeURIComponent(id) + '?download=1';
+        var body = 'Dear ' + name + ',\\n\\nPlease find the quotation PDF from Panache Events.\\nQuotation No: ' + quoteNo + '\\nPDF: ' + info.pdfUrl + '\\n\\nRegards,\\nPanache Events';
+        var phone = String(recipient).replace(/[^0-9]/g, '');
+        if (method === 'whatsapp' && phone.length < 10) throw new Error('Registered WhatsApp number is invalid. Please update Lead Details.');
+        var confirmText = method === 'email' ? 'Open email draft for ' + recipient + '?\\n\\nThe latest quotation PDF will download automatically. Attach it to the email before pressing Send. A PDF link is also included in the message.' : 'Open WhatsApp for +' + phone + '?\\n\\nThe latest quotation PDF will download automatically. Attach the downloaded PDF in WhatsApp before pressing Send. A PDF link is also included.';
+        if (!window.confirm(confirmText)) { if (composeWindow) composeWindow.close(); return; }
         return fetch('/api/quotation/share', {method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
-          body:JSON.stringify({quotationId:id,method:method,idempotencyKey:(window.crypto&&crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random()),subject:subject,body:body})})
-          .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.message||'Sharing failed.');return d;});})
-          .then(function(res){document.getElementById('qShareStatus').textContent=res.message||'Sharing request completed.';toast(res.message||'Quotation sent.','success');});
+          body:JSON.stringify({quotationId:id,method:method,manual:true,idempotencyKey:(window.crypto&&crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random())})})
+          .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.message||'Could not record sharing attempt.');return d;});})
+          .then(function(res){
+            var a=document.createElement('a'); a.href=pdfDownload; a.download='Quotation-'+quoteNo+'.pdf'; a.target='_blank'; document.body.appendChild(a); a.click(); a.remove();
+            var composeUrl = method === 'email' ? 'mailto:'+encodeURIComponent(recipient)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body) : 'https://wa.me/'+phone+'?text='+encodeURIComponent(body);
+            if (composeWindow) composeWindow.location.href=composeUrl; else window.open(composeUrl,'_blank','noopener');
+            var msg='Manual '+(method==='email'?'email':'WhatsApp')+' draft opened. Please attach the downloaded PDF and press Send in your app.';
+            document.getElementById('qShareStatus').textContent=msg+' Sharing History records the draft as pending; delivery is not confirmed by CRM.';
+            toast(msg,'success');
+          });
       })
-      .catch(function(e){document.getElementById('qShareStatus').textContent=e.message;toast(e.message,'error');})
+      .catch(function(e){if(composeWindow)composeWindow.close();document.getElementById('qShareStatus').textContent=e.message;toast(e.message,'error');})
       .finally(function(){btn.disabled=false;btn.textContent=old;});
   }
 
