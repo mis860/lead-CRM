@@ -11,9 +11,11 @@ export async function GET(req:NextRequest){
  const id=req.nextUrl.searchParams.get('quotationId')||''; if(!id)return fail('Quotation ID required.',400);
  const sb=supabaseAdmin(); const {data:q}=await sb.from('quotations').select('id,lead_id').eq('id',id).maybeSingle(); if(!q)return fail('Quotation not found.',404);
  const leads=await fetchScopedLeads(s); const key=String(q.lead_id||'').toLowerCase().replace(/[^a-z0-9]/g,''); if(!leads.has(key)&&!leads.has(q.lead_id))return fail('Access denied.',403);
- const {data:contact}=await sb.from('leads').select('email,contact').eq('lead_id',q.lead_id).maybeSingle();
+ const {data:contact}=await sb.from('leads').select('email,contact,customer_name').eq('lead_id',q.lead_id).maybeSingle();
+ let pdfUrl=q.pdf_url||'';
+ if(q.storage_path){const {data:signed,error:signedError}=await sb.storage.from(ENV.QUOTATIONS_BUCKET).createSignedUrl(q.storage_path,7*24*60*60);if(signedError||!signed?.signedUrl)return fail('Could not prepare the latest quotation PDF link.',500);pdfUrl=signed.signedUrl;}
  const {data,error}=await sb.from('quotation_sharing_history').select('method,recipient,status,error_details,sent_by_email,created_at,delivered_at,provider_message_id').eq('quotation_id',id).order('created_at',{ascending:false}).limit(100);
- if(error)return fail('Could not load sharing history.',500); return NextResponse.json({success:true,history:data||[],recipientEmail:contact?.email||'',recipientMobile:contact?.contact||''});
+ if(error)return fail('Could not load sharing history.',500); return NextResponse.json({success:true,history:data||[],recipientEmail:contact?.email||'',recipientMobile:contact?.contact||'',clientName:contact?.customer_name||q.customer_name||'',quotationNo:q.quotation_no||q.id,pdfUrl});
 }
 export async function POST(req:NextRequest){
  const s=await requireSession(req); if(!s)return fail('Session expired.',401);
@@ -29,7 +31,8 @@ export async function POST(req:NextRequest){
  if(method==='whatsapp'&&(!ENV.WHATSAPP_ACCESS_TOKEN||!ENV.WHATSAPP_PHONE_NUMBER_ID))return fail('WhatsApp Business API is not configured in Vercel Production.',503);
  const {data:dup}=await sb.from('quotation_sharing_history').select('id').eq('idempotency_key',key).maybeSingle();if(dup)return fail('Duplicate request blocked. Check Sharing History.',409);
  const {data:recent}=await sb.from('quotation_sharing_history').select('id').eq('quotation_id',id).eq('method',method).eq('recipient',recipient).in('status',['pending','sent','delivered','read']).gte('created_at',new Date(Date.now()-120000).toISOString()).limit(1);if(recent?.length)return fail('Recent send detected. Check Sharing History before retrying.',409);
- const {data:log,error:le}=await sb.from('quotation_sharing_history').insert({quotation_id:id,lead_id:q.lead_id,lead_name:q.customer_name||'',quotation_no:q.quotation_no||id,method,recipient,status:'pending',idempotency_key:key,sent_by:s.userId,sent_by_email:s.email}).select('id').single();if(le||!log)return fail('Could not create audit record.',500);
+ const {data:log,error:le}=await sb.from('quotation_sharing_history').insert({quotation_id:id,lead_id:q.lead_id,lead_name:q.customer_name||'',quotation_no:q.quotation_no||id,method,recipient,status:'pending',idempotency_key:key,sent_by:s.userId,sent_by_email:s.email,error_details:b.manual===true?'Manual compose opened; CRM cannot verify whether the user completed sending.':null}).select('id').single();if(le||!log)return fail('Could not create audit record.',500);
+ if(b.manual===true)return NextResponse.json({success:true,manual:true,message:'Manual '+method+' draft prepared. Please review the recipient and press Send in your email/WhatsApp app.',recipient,pdfUrl:q.storage_path?undefined:q.pdf_url||undefined});
  try{
   let bytes:Buffer;
   if(q.storage_path){
