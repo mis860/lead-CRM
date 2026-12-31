@@ -63,7 +63,7 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
     else amount = qtyNum! * rateNum;
     amount = Math.round(amount * 100) / 100;
     total += amount;
-    items.push({ sno: i + 1, particulars, size: sizeRaw, qty: qtyRaw, rate: rateNum, amount });
+    items.push({ sno: i + 1, particulars, size: sizeRaw, qty: qtyRaw, rate: rateNum, rateUnit: String(it.rateUnit || 'Per Sq. Ft.'), amount });
   }
   total = Math.round(total * 100) / 100;
   let gstPercent = parseFloat(p.gstPercent);
@@ -96,8 +96,9 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
       quotation_no: p.quotationNo, lead_id: leadId, customer_name: p.customerName, contact_person: p.contactPerson,
       mobile: p.mobile, location: p.location, event_date: p.eventDate, days: p.days,
       sales_person: p.salesPerson, sales_person_mobile: p.salesPersonMobile,
-      remarks: String(p.remarks || ''), work_duration: String(p.workDuration || ''),
-      payload: { remarks: String(p.remarks || ''), workDuration: String(p.workDuration || ''), clientRequirement: String(p.clientRequirement || ''), detailRequirements: String(p.detailRequirements || '') },
+      remarks: String(p.remarks || ''), work_duration: String(p.workDuration || ''), rental_duration: String(p.rentalDuration || ''),
+      terms_conditions: String(p.termsConditions || ''),
+      payload: { remarks: String(p.remarks || ''), workDuration: String(p.workDuration || ''), rentalDuration: String(p.rentalDuration || ''), termsConditions: String(p.termsConditions || ''), clientRequirement: String(p.clientRequirement || ''), detailRequirements: String(p.detailRequirements || '') },
       items, total, gst_percent: gstPercent, gst_amount: gstAmount, grand_total: grandTotal,
       generated_by: s.email, storage_path: storagePath, pdf_url: pdfUrl, status: 'Hot Lead',
     }).select('id,quotation_no').single();
@@ -123,7 +124,7 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
       leadId, quotationNo: savedQuotation.quotation_no || p.quotationNo, customerName: p.customerName || '', contactPerson: p.contactPerson || '', mobile: p.mobile || '',
       location: p.location || '', eventDate: p.eventDate || '', days: p.days || '',
       salesPerson: p.salesPerson || '', salesPersonMobile: p.salesPersonMobile || '',
-      remarks: String(p.remarks || ''), workDuration: String(p.workDuration || ''),
+      remarks: String(p.remarks || ''), workDuration: String(p.workDuration || ''), rentalDuration: String(p.rentalDuration || ''), termsConditions: String(p.termsConditions || ''),
       items, total, gstPercent, gstAmount, grandTotal, status: 'Hot Lead', generatedBy: s.email, storagePath, pdfUrl,
     });
     await audit({ actorEmail: s.email, action: 'generate_quotation', entity: 'quotations', entityId: leadId });
