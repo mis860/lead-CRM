@@ -100,23 +100,24 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     hline(L, R, 314, BORDER);
     let top = 321;
     rect(L, top, CW, 12.5, { color: INDIGO });
-    const colC = { sno: 53.6, part: 182, size: 319, qty: 371, rate: 448, amt: 520 };
+    const colC = { sno: 50, part: 157, size: 276, qty: 326, rate: 397, unit: 470, amt: 545 };
     txtC('S.NO', colC.sno, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('PARTICULARS', colC.part, top + 6.3, 6.6, bold, rgb(1, 1, 1));
     txtC('SIZE(Sqft)', colC.size, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('QTY', colC.qty, top + 6.3, 6.6, bold, rgb(1, 1, 1));
-    txtC('RATE', colC.rate, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('AMOUNT', colC.amt, top + 6.3, 6.6, bold, rgb(1, 1, 1));
+    txtC('RATE', colC.rate, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('UNIT', colC.unit, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('AMOUNT', colC.amt, top + 6.3, 6.6, bold, rgb(1, 1, 1));
     top += 12.5;
     const LIMIT = 748; // content must end above the footer
     const newPage = () => { /* one-page quotation: compact remaining content on the same page */ };
     for (const it of items) {
-      const lines = wrap(it.particulars, font, 6.4, 180).slice(0, 2);
+      const lines = wrap(it.particulars, font, 6.4, 145).slice(0, 2);
       const rh = Math.max(16, lines.length * 7.2 + 7);
       if (top + rh > LIMIT) newPage();
       const mid = top + rh / 2;
       txtC(it.sno, colC.sno + 1, mid, 7.2, font, GRAY);
-      lines.forEach((ln, i) => txt(ln, 84, mid - ((lines.length - 1) * 7.2) / 2 + i * 7.2, 6.4, font, DARK));
+      lines.forEach((ln, i) => txt(ln, 73, mid - ((lines.length - 1) * 7.2) / 2 + i * 7.2, 6.4, font, DARK));
       txtC(it.size || '-', colC.size, mid, 7.2, font, GRAY);
       txtC(it.qty || '-', colC.qty, mid, 7.2, bold, DARK);
-      txtR(inr(it.rate) + ' ' + safe(it.rateUnit || 'Per Sq. Ft.'), 485, mid, 6.2, font, GRAY);
+      txtR(inr(it.rate), 425, mid, 6.6, font, GRAY);
+      txtC(safe(it.rateUnit || 'Per Sq. Ft.'), colC.unit, mid, 5.7, font, GRAY);
       txtR(inr(it.amount), 553, mid, 7.2, bold, DARK);
       hline(L, R, top + rh, BORDER, 0.5);
       top += rh;
