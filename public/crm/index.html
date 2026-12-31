@@ -3695,42 +3695,55 @@
     var id = quotationId || window.__activeQuotationId;
     if (!id) { toast('Generate and save the quotation first.', 'error'); return; }
     if (method !== 'email' && method !== 'whatsapp') { toast('Unsupported sharing method.', 'error'); return; }
-
-    // Open the target app synchronously from the click to avoid popup blockers.
-    var composeWindow = window.open('about:blank', '_blank');
     var btn = triggerBtn || document.getElementById(method === 'email' ? 'qSendEmailBtn' : 'qSendWhatsAppBtn');
     var old = btn ? btn.textContent : '';
     var statusEl = document.getElementById('qShareStatus');
     function setShareStatus(msg) { if (statusEl) statusEl.textContent = msg; }
-    if (btn) { btn.disabled = true; btn.textContent = 'Preparing…'; }
+    if (btn && btn.disabled) return;
+    var confirmText = method === 'email'
+      ? 'Send the latest quotation PDF as an email attachment to the selected lead’s registered email address?'
+      : 'Send the latest quotation PDF as a WhatsApp document to the selected lead’s registered mobile number?';
+    if (!window.confirm(confirmText)) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Preparing PDF…'; }
 
     fetch('/api/quotation/share?quotationId=' + encodeURIComponent(id), { credentials: 'same-origin', cache: 'no-store' })
-      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.message || 'Unable to verify selected lead details.'); return d; }); })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok || !d.success) throw new Error(d.message || 'Unable to verify selected lead details.'); return d; }); })
       .then(function (info) {
         var recipient = method === 'email' ? String(info.recipientEmail || '').trim() : String(info.recipientMobile || '').replace(/[^0-9]/g, '');
         if (!recipient) throw new Error(method === 'email' ? 'Selected lead ka registered email address missing hai. Lead Details update karein.' : 'Selected lead ka registered mobile number missing hai. Lead Details update karein.');
         if (method === 'whatsapp' && recipient.length < 10) throw new Error('Selected lead ka WhatsApp/mobile number valid nahi hai.');
         var name = customerName || info.clientName || 'Client';
         var quoteNo = info.quotationNo || id;
-        var pdfLine = info.pdfUrl ? '\\n\\nQuotation PDF: ' + info.pdfUrl : '\\n\\nQuotation PDF CRM mein available hai. Please contact our sales team if the link is required.';
         var subject = 'Your Quotation from Panache Events | Quotation No. ' + quoteNo;
         var body = method === 'email'
-          ? 'Dear ' + name + ',\\n\\nGreetings from Panache Events.\\n\\nThank you for considering us for your upcoming event. Please find the quotation (Quotation No. ' + quoteNo + ') prepared as per the requirements discussed with our team.' + pdfLine + '\\n\\nKindly review the quotation at your convenience. If you have any questions or would like to discuss any changes, please reply to this email. Our team will be happy to assist you.\\n\\nWe look forward to the opportunity to be a part of your special occasion.\\n\\nWarm regards,\\nSales Team\\nPanache Events'
-          : 'Dear ' + name + ',\\n\\nGreetings from Panache Events!\\n\\nAs discussed, please find your quotation (Quotation No. ' + quoteNo + ') for your event requirements.' + pdfLine + '\\n\\nKindly review it and let us know if you have any questions or require any changes. We will be happy to assist you.\\n\\nRegards,\\nTeam Panache Events';
-        var targetUrl = method === 'email'
-          ? 'mailto:' + encodeURIComponent(recipient) + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body)
-          : 'https://wa.me/' + recipient + '?text=' + encodeURIComponent(body);
-        setShareStatus((method === 'email' ? 'Opening email draft for ' : 'Opening WhatsApp chat for ') + (method === 'email' ? recipient : '+' + recipient) + '.');
-        if (composeWindow && !composeWindow.closed) composeWindow.location.href = targetUrl;
-        else window.location.href = targetUrl;
-        toast(method === 'email' ? 'Email draft prepared. Review and press Send.' : 'WhatsApp message prepared. Review and press Send.', 'success');
+          ? 'Dear ' + name + ',\n\nGreetings from Panache Events.\n\nThank you for considering us for your upcoming event. Please find attached the quotation (Quotation No. ' + quoteNo + ') prepared as per the requirements discussed with our team.\n\nKindly review the attached PDF at your convenience. If you have any questions or would like to discuss any changes, please reply to this email. Our team will be happy to assist you.\n\nWe look forward to the opportunity to be a part of your special occasion.\n\nWarm regards,\nSales Team\nPanache Events'
+          : 'Dear ' + name + ',\n\nGreetings from Panache Events!\n\nAs discussed, please find attached your quotation (Quotation No. ' + quoteNo + ') for your event requirements.\n\nKindly review the attached PDF. If you have any questions or would like any changes, please let us know. We will be happy to assist you.\n\nRegards,\nTeam Panache Events';
+        setShareStatus('Sending PDF to ' + recipient + '…');
+        if (btn) btn.textContent = 'Sending PDF…';
+        var requestKey = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : ('share-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12));
+        return fetch('/api/quotation/share', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ quotationId: id, method: method, subject: subject, body: body, idempotencyKey: requestKey })
+        }).then(function (r) {
+          return r.json().then(function (d) {
+            if (!r.ok || !d.success) throw new Error(d.message || ('Quotation ' + method + ' delivery failed.'));
+            setShareStatus(d.message || 'Quotation PDF submitted successfully.');
+            toast('Quotation PDF sent to ' + recipient + '.', 'success');
+            if (typeof loadQuotationShareHistory === 'function' && window.__activeQuotationId === id) loadQuotationShareHistory();
+            return d;
+          });
+        });
       })
       .catch(function (e) {
-        if (composeWindow && !composeWindow.closed) composeWindow.close();
-        setShareStatus(e.message);
-        toast(e.message, 'error');
+        setShareStatus(e.message || 'Quotation sharing failed.');
+        toast(e.message || 'Quotation sharing failed.', 'error');
+        console.error('Quotation PDF share failed:', e);
       })
-      .finally(function () { if (btn) { btn.disabled = false; btn.textContent = old; } });
+      .finally(function () {
+        if (btn) { btn.disabled = false; btn.textContent = old; }
+      });
   }
 
   function loadQuotationShareHistory() {
