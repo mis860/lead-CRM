@@ -78,6 +78,7 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     hline(L, R, 138.5, INDIGO, 1.4);
     hline(L, R, 177, INDIGO, 1.4);
     spaced('QUOTATION', (L + R) / 2, 157.5, 15, bold, INDIGO, 6, true);
+    if (p.quotationNo) txtR('Quotation No: ' + p.quotationNo, R, 185, 7.5, bold, GRAY);
 
     // ---- info card ----
     rrect(L, 192, CW, 94, 5, { color: CARD, borderColor: BORDER, borderWidth: 0.8 });
