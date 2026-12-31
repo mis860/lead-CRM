@@ -1130,8 +1130,8 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn-secondary" id="qOpenPdfBtn">Preview Quotation</button>
           <button type="button" class="btn-secondary" id="qDownloadPdfBtn">Download PDF</button>
-          <button type="button" class="btn-secondary" id="qSendEmailBtn">Send PDF via Email</button>
-          <button type="button" class="btn-secondary" id="qSendWhatsAppBtn">Send PDF via WhatsApp</button>
+          <button type="button" class="btn-secondary" id="qSendEmailBtn" onclick="return window.openQuotationShare('email')">Send PDF via Email</button>
+          <button type="button" class="btn-secondary" id="qSendWhatsAppBtn" onclick="return window.openQuotationShare('whatsapp')">Send PDF via WhatsApp</button>
           <button type="button" class="btn-secondary" id="qShareHistoryBtn">View Sharing History</button>
         </div>
         <div id="qShareStatus" style="font-size:12px;margin-top:8px;color:var(--text-muted);"></div>
@@ -3712,19 +3712,16 @@
 
   var quotationShareDraft = null;
 
-  // Delegated click handler: remains active if the quotation module is re-rendered.
-  document.addEventListener('click', function (event) {
-    var button = event.target && event.target.closest ? event.target.closest('#qSendEmailBtn, #qSendWhatsAppBtn') : null;
-    if (!button) return;
-    event.preventDefault();
-    event.stopPropagation();
-    shareQuotation(button.id === 'qSendEmailBtn' ? 'email' : 'whatsapp');
-  }, true);
-
   function closeQuotationShareModal() {
     document.getElementById('quotationShareModal').style.display = 'none';
     quotationShareDraft = null;
   }
+
+  // Global entry point used by the two quotation action buttons.
+  window.openQuotationShare = function (method) {
+    shareQuotation(method);
+    return false;
+  };
 
   function shareQuotation(method, quotationId, customerName, triggerBtn) {
     if (method !== 'email' && method !== 'whatsapp') { toast('Unsupported sharing method.', 'error'); return; }
