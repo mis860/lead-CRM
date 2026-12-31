@@ -71,7 +71,15 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
   const gstAmount = Math.round(total * gstPercent) / 100;
   const grandTotal = Math.round((total + gstAmount) * 100) / 100;
 
-  const fileName = 'Quotation - ' + String(p.customerName || 'Customer').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().substring(0, 40) + ' - ' + Date.now() + '.pdf';
+  // Reserve a unique, year-wise quotation number in PostgreSQL before building the PDF.
+  const { data: quotationNo, error: numberError } = await sb.rpc('next_quotation_number');
+  if (numberError || !quotationNo) {
+    console.error('Quotation number allocation failed:', numberError);
+    return { success: false, code: 'SERVER_ERROR', message: 'Could not generate a unique quotation number. Please try again.' };
+  }
+  p.quotationNo = String(quotationNo);
+
+  const fileName = 'Quotation - ' + String(p.customerName || 'Customer').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().substring(0, 40) + ' - ' + p.quotationNo + '.pdf';
   const storagePath = 'quotations/' + new Date().toISOString().slice(0, 10) + '/' + Date.now() + '-' + fileName.replace(/\s+/g, '-');
 
   try {
@@ -85,14 +93,14 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
     const pdfUrl = signed?.signedUrl || '';
 
     const { data: savedQuotation, error: quotationInsertError } = await sb.from('quotations').insert({
-      lead_id: leadId, customer_name: p.customerName, contact_person: p.contactPerson,
+      quotation_no: p.quotationNo, lead_id: leadId, customer_name: p.customerName, contact_person: p.contactPerson,
       mobile: p.mobile, location: p.location, event_date: p.eventDate, days: p.days,
       sales_person: p.salesPerson, sales_person_mobile: p.salesPersonMobile,
       remarks: String(p.remarks || ''), work_duration: String(p.workDuration || ''),
       payload: { remarks: String(p.remarks || ''), workDuration: String(p.workDuration || ''), clientRequirement: String(p.clientRequirement || ''), detailRequirements: String(p.detailRequirements || '') },
       items, total, gst_percent: gstPercent, gst_amount: gstAmount, grand_total: grandTotal,
       generated_by: s.email, storage_path: storagePath, pdf_url: pdfUrl, status: 'Hot Lead',
-    }).select('id').single();
+    }).select('id,quotation_no').single();
     if (quotationInsertError || !savedQuotation?.id) {
       console.error('Quotation record insert failed:', quotationInsertError);
       return { success: false, code: 'SERVER_ERROR', message: 'PDF was created but its quotation record could not be saved to the lead.' };
@@ -112,14 +120,14 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
       nextFollowDate: '', nextFollowTime: '', createdBy: s.email,
     });
     await enqueueSheetSync('quotations', leadId + ':' + storagePath, {
-      leadId, customerName: p.customerName || '', contactPerson: p.contactPerson || '', mobile: p.mobile || '',
+      leadId, quotationNo: savedQuotation.quotation_no || p.quotationNo, customerName: p.customerName || '', contactPerson: p.contactPerson || '', mobile: p.mobile || '',
       location: p.location || '', eventDate: p.eventDate || '', days: p.days || '',
       salesPerson: p.salesPerson || '', salesPersonMobile: p.salesPersonMobile || '',
       remarks: String(p.remarks || ''), workDuration: String(p.workDuration || ''),
       items, total, gstPercent, gstAmount, grandTotal, status: 'Hot Lead', generatedBy: s.email, storagePath, pdfUrl,
     });
     await audit({ actorEmail: s.email, action: 'generate_quotation', entity: 'quotations', entityId: leadId });
-    return { success: true, message: 'Quotation generated successfully.', pdfUrl, quotationUrl, quotationId: savedQuotation.id, pdfId: storagePath, fileName, total, gstPercent, gstAmount, grandTotal };
+    return { success: true, message: 'Quotation generated successfully.', quotationNo: savedQuotation.quotation_no || p.quotationNo, pdfUrl, quotationUrl, quotationId: savedQuotation.id, pdfId: storagePath, fileName, total, gstPercent, gstAmount, grandTotal };
   } catch (e: any) {
     return { success: false, code: 'SERVER_ERROR', message: 'Quotation generation failed: ' + (e?.message || 'unknown') };
   }
