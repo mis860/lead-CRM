@@ -130,7 +130,7 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
       items, total, gstPercent, gstAmount, grandTotal, status: 'Hot Lead', generatedBy: s.email, storagePath, pdfUrl,
     });
     await audit({ actorEmail: s.email, action: 'generate_quotation', entity: 'quotations', entityId: leadId });
-    return { success: true, message: 'Quotation generated successfully.', quotationNo: savedQuotation.quotation_no || p.quotationNo, pdfUrl, quotationUrl, quotationId: savedQuotation.id, pdfId: storagePath, fileName, total, gstPercent, gstAmount, grandTotal };
+    return { success: true, message: 'Quotation generated successfully.', quotationNo: savedQuotation.quotation_no || p.quotationNo, pdfUrl, pdfViewUrl: quotationUrl + '?format=pdf', quotationUrl, htmlUrl: quotationUrl, quotationId: savedQuotation.id, pdfId: storagePath, fileName, total, gstPercent, gstAmount, grandTotal };
   } catch (e: any) {
     return { success: false, code: 'SERVER_ERROR', message: 'Quotation generation failed: ' + (e?.message || 'unknown') };
   }
