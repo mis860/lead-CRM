@@ -1130,8 +1130,8 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn-secondary" id="qOpenPdfBtn">Preview Quotation</button>
           <button type="button" class="btn-secondary" id="qDownloadPdfBtn">Download PDF</button>
-          <button type="button" class="btn-secondary" id="qSendEmailBtn" onclick="return window.openQuotationShare('email')">Send PDF via Email</button>
-          <button type="button" class="btn-secondary" id="qSendWhatsAppBtn" onclick="return window.openQuotationShare('whatsapp')">Send PDF via WhatsApp</button>
+          <button type="button" class="btn-secondary" id="qSendEmailBtn">Send PDF via Email</button>
+          <button type="button" class="btn-secondary" id="qSendWhatsAppBtn">Send PDF via WhatsApp</button>
           <button type="button" class="btn-secondary" id="qShareHistoryBtn">View Sharing History</button>
         </div>
         <div id="qShareStatus" style="font-size:12px;margin-top:8px;color:var(--text-muted);"></div>
@@ -1624,6 +1624,8 @@
     document.getElementById('qOpenPdfBtn').addEventListener('click', function () { if (window.__activeQuotationUrl) window.open(window.__activeQuotationUrl, '_blank', 'noopener'); });
     document.getElementById('qDownloadPdfBtn').addEventListener('click', function () { if (window.__activeQuotationUrl) { var a=document.createElement('a'); a.href=window.__activeQuotationUrl; a.download='Quotation.pdf'; a.target='_blank'; a.click(); } });
     document.getElementById('qShareHistoryBtn').addEventListener('click', function () { loadQuotationShareHistory(); });
+    document.getElementById('qSendEmailBtn').addEventListener('click', function (event) { event.preventDefault(); event.stopPropagation(); shareQuotation('email'); });
+    document.getElementById('qSendWhatsAppBtn').addEventListener('click', function (event) { event.preventDefault(); event.stopPropagation(); shareQuotation('whatsapp'); });
     document.getElementById('qShareModalCancel').addEventListener('click', closeQuotationShareModal);
     document.getElementById('qShareModalSend').addEventListener('click', sendQuotationShare);
     document.getElementById('qShareDownloadPdf').addEventListener('click', downloadQuotationForManualAttach);
