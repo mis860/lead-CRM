@@ -1150,6 +1150,11 @@
       <div class="modal-subtitle" id="qShareModalSubtitle">Preparing selected lead details…</div>
       <div class="field" style="margin:12px 0;"><label id="qShareRecipientLabel">Recipient</label><input id="qShareRecipient" type="text" readonly></div>
       <div class="field" id="qShareSubjectWrap" style="margin:12px 0;"><label>Email Subject</label><input id="qShareSubject" type="text"></div>
+      <div class="field" id="qShareExtraFilesWrap" style="margin:12px 0;display:none;">
+        <label for="qShareExtraFiles">Attach Additional PDF File(s)</label>
+        <input id="qShareExtraFiles" type="file" accept="application/pdf,.pdf" multiple style="display:block;width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);">
+        <div style="font-size:11px;color:var(--text-muted);margin-top:5px;">Quotation PDF is attached automatically. You can add extra PDF documents here (maximum 3 MB total).</div>
+      </div>
       <div class="field" style="margin:12px 0;"><label>Message</label><textarea id="qShareMessage" rows="9" style="width:100%;"></textarea></div>
       <div id="qShareModalStatus" style="font-size:12px;color:var(--text-muted);margin:8px 0;"></div>
       <div class="modal-actions" style="flex-wrap:wrap;">
@@ -3740,6 +3745,10 @@
     document.getElementById('qShareRecipientLabel').textContent = method === 'email' ? 'Registered Email Address' : 'Registered WhatsApp Number';
     recipientInput.value = '';
     subjectWrap.style.display = method === 'email' ? 'block' : 'none';
+    var extraFilesWrap = document.getElementById('qShareExtraFilesWrap');
+    var extraFilesInput = document.getElementById('qShareExtraFiles');
+    if (extraFilesWrap) extraFilesWrap.style.display = method === 'email' ? 'block' : 'none';
+    if (extraFilesInput) extraFilesInput.value = '';
     document.getElementById('qShareSubject').value = '';
     document.getElementById('qShareMessage').value = '';
     status.textContent = '';
@@ -3821,19 +3830,40 @@
     var payload = { quotationId: draft.quotationId, method: draft.method, subject: subject, body: body, idempotencyKey: requestKey };
 
     if (draft.method === 'email') {
-      status.textContent = 'Sending quotation email from sales@panacheevents.in with the PDF attached…';
-      fetch('/api/quotation/share', {
-        method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+      var selectedFiles = Array.prototype.slice.call((document.getElementById('qShareExtraFiles') || {}).files || []);
+      var totalBytes = selectedFiles.reduce(function (sum, file) { return sum + file.size; }, 0);
+      if (selectedFiles.some(function (file) { return !/\.pdf$/i.test(file.name) || (file.type && file.type !== 'application/pdf'); })) {
+        sendBtn.disabled = false; status.textContent = 'Only PDF files can be attached.'; return;
+      }
+      if (totalBytes > 3 * 1024 * 1024) {
+        sendBtn.disabled = false; status.textContent = 'Additional PDF attachments must be 3 MB or smaller in total.'; return;
+      }
+      status.textContent = 'Preparing attachments and sending from sales@panacheevents.in…';
+      Promise.all(selectedFiles.map(function (file) {
+        return new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onload = function () {
+            var result = String(reader.result || '');
+            resolve({ filename: file.name, content: result.split(',')[1] || '' });
+          };
+          reader.onerror = function () { reject(new Error('Could not read attachment: ' + file.name)); };
+          reader.readAsDataURL(file);
+        });
+      })).then(function (attachments) {
+        payload.additionalAttachments = attachments;
+        return fetch('/api/quotation/share', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
       }).then(function (r) {
         return r.json().then(function (d) {
           if (!r.ok || !d.success) throw new Error(d.message || 'Email could not be sent.');
           return d;
         });
       }).then(function (d) {
-        status.textContent = 'Quotation email sent successfully from sales@panacheevents.in to ' + draft.recipient + '. PDF was attached automatically.';
-        document.getElementById('qShareStatus').textContent = 'Email sent from sales@panacheevents.in to ' + draft.recipient + '.';
+        status.textContent = 'Quotation email sent successfully from sales@panacheevents.in to ' + draft.recipient + '. Quotation PDF and ' + selectedFiles.length + ' additional PDF file(s) attached.';
+        document.getElementById('qShareStatus').textContent = 'Email sent from sales@panacheevents.in to ' + draft.recipient + ' with PDF attachments.';
         toast('Quotation email sent successfully.', 'success');
         if (typeof loadQuotationShareHistory === 'function' && window.__activeQuotationId === draft.quotationId) loadQuotationShareHistory();
       }).catch(function (e) {
