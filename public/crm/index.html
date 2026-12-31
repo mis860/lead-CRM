@@ -3747,15 +3747,15 @@
     subjectWrap.style.display = method === 'email' ? 'block' : 'none';
     var extraFilesWrap = document.getElementById('qShareExtraFilesWrap');
     var extraFilesInput = document.getElementById('qShareExtraFiles');
-    if (extraFilesWrap) extraFilesWrap.style.display = method === 'email' ? 'block' : 'none';
+    if (extraFilesWrap) extraFilesWrap.style.display = 'none';
     if (extraFilesInput) extraFilesInput.value = '';
     document.getElementById('qShareSubject').value = '';
     document.getElementById('qShareMessage').value = '';
     status.textContent = '';
     sendBtn.disabled = true;
-    sendBtn.textContent = method === 'email' ? 'Send Email' : 'Open WhatsApp';
+    sendBtn.textContent = method === 'email' ? 'Open Gmail Draft' : 'Open WhatsApp';
     var downloadBtn = document.getElementById('qShareDownloadPdf');
-    if (downloadBtn) { downloadBtn.disabled = true; downloadBtn.style.display = method === 'email' ? 'none' : ''; }
+    if (downloadBtn) { downloadBtn.disabled = true; downloadBtn.style.display = ''; }
     modal.style.display = 'flex';
 
     if (!id) {
@@ -3781,11 +3781,11 @@
         recipientInput.value = recipient;
         document.getElementById('qShareSubject').value = subject;
         document.getElementById('qShareMessage').value = body;
-        subtitle.textContent = method === 'email' ? ('Quotation No. ' + quoteNo + ' · Customer: ' + name + ' · Email will be sent from sales@panacheevents.in with PDF attached.') : ('Quotation No. ' + quoteNo + ' · Customer: ' + name + ' · Download and attach the PDF in WhatsApp.');
-        status.textContent = method === 'email' ? 'Review the recipient, subject and message. CRM will send the email from sales@panacheevents.in and attach the PDF automatically.' : 'Review details, download the PDF, then open WhatsApp and attach the PDF document before sending.';
+        subtitle.textContent = method === 'email' ? ('Quotation No. ' + quoteNo + ' · Customer: ' + name + ' · Gmail will open with the recipient and message prefilled.') : ('Quotation No. ' + quoteNo + ' · Customer: ' + name + ' · Download and attach the PDF in WhatsApp.');
+        status.textContent = method === 'email' ? 'Download the quotation PDF, then click Open Gmail Draft. Gmail will open with recipient, subject and message filled in. Attach the downloaded PDF and send manually.' : 'Review details, download the PDF, then open WhatsApp and attach the PDF document before sending.';
         quotationShareDraft = { quotationId: id, method: method, recipient: recipient, pdfUrl: info.pdfUrl || window.__activeQuotationUrl || '', quoteNo: quoteNo };
-        if (downloadBtn) { downloadBtn.disabled = !quotationShareDraft.pdfUrl; downloadBtn.style.display = method === 'email' ? 'none' : ''; }
-        sendBtn.textContent = method === 'email' ? 'Send Email' : 'Open WhatsApp';
+        if (downloadBtn) { downloadBtn.disabled = !quotationShareDraft.pdfUrl; downloadBtn.style.display = ''; }
+        sendBtn.textContent = method === 'email' ? 'Open Gmail Draft' : 'Open WhatsApp';
         sendBtn.disabled = false;
       })
       .catch(function (e) {
@@ -3830,46 +3830,28 @@
     var payload = { quotationId: draft.quotationId, method: draft.method, subject: subject, body: body, idempotencyKey: requestKey };
 
     if (draft.method === 'email') {
-      var selectedFiles = Array.prototype.slice.call((document.getElementById('qShareExtraFiles') || {}).files || []);
-      var totalBytes = selectedFiles.reduce(function (sum, file) { return sum + file.size; }, 0);
-      if (selectedFiles.some(function (file) { return !/\.pdf$/i.test(file.name) || (file.type && file.type !== 'application/pdf'); })) {
-        sendBtn.disabled = false; status.textContent = 'Only PDF files can be attached.'; return;
+      var gmailUrl = 'https://mail.google.com/mail/?view=cm&fs=1'
+        + '&to=' + encodeURIComponent(draft.recipient)
+        + '&su=' + encodeURIComponent(subject)
+        + '&body=' + encodeURIComponent(body);
+      var gmailWindow = window.open(gmailUrl, '_blank', 'noopener,noreferrer');
+      if (!gmailWindow) {
+        sendBtn.disabled = false;
+        status.textContent = 'Gmail popup was blocked. Please allow popups for this CRM site and click Open Gmail Draft again.';
+        return;
       }
-      if (totalBytes > 3 * 1024 * 1024) {
-        sendBtn.disabled = false; status.textContent = 'Additional PDF attachments must be 3 MB or smaller in total.'; return;
-      }
-      status.textContent = 'Preparing attachments and sending from sales@panacheevents.in…';
-      Promise.all(selectedFiles.map(function (file) {
-        return new Promise(function (resolve, reject) {
-          var reader = new FileReader();
-          reader.onload = function () {
-            var result = String(reader.result || '');
-            resolve({ filename: file.name, content: result.split(',')[1] || '' });
-          };
-          reader.onerror = function () { reject(new Error('Could not read attachment: ' + file.name)); };
-          reader.readAsDataURL(file);
-        });
-      })).then(function (attachments) {
-        payload.additionalAttachments = attachments;
-        return fetch('/api/quotation/share', {
-          method: 'POST', credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-      }).then(function (r) {
-        return r.json().then(function (d) {
-          if (!r.ok || !d.success) throw new Error(d.message || 'Email could not be sent.');
-          return d;
-        });
-      }).then(function (d) {
-        status.textContent = 'Quotation email sent successfully from sales@panacheevents.in to ' + draft.recipient + '. Quotation PDF and ' + selectedFiles.length + ' additional PDF file(s) attached.';
-        document.getElementById('qShareStatus').textContent = 'Email sent from sales@panacheevents.in to ' + draft.recipient + ' with PDF attachments.';
-        toast('Quotation email sent successfully.', 'success');
-        if (typeof loadQuotationShareHistory === 'function' && window.__activeQuotationId === draft.quotationId) loadQuotationShareHistory();
-      }).catch(function (e) {
-        status.textContent = e.message || 'Email could not be sent. Please try again.';
-        toast(status.textContent, 'error');
-      }).finally(function () { sendBtn.disabled = false; });
+      status.textContent = 'Gmail compose opened. Attach the quotation PDF you downloaded, review the email, and click Send in Gmail.';
+      document.getElementById('qShareStatus').textContent = 'Gmail draft opened for ' + draft.recipient + '. Attach the downloaded quotation PDF and send manually.';
+      toast('Gmail draft opened. Attach the quotation PDF before sending.', 'success');
+      payload.manual = true;
+      fetch('/api/quotation/share', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.success && typeof loadQuotationShareHistory === 'function' && window.__activeQuotationId === draft.quotationId) loadQuotationShareHistory();
+      }).catch(function (e) { console.warn('Could not log manual Gmail draft:', e); })
+        .finally(function () { sendBtn.disabled = false; });
       return;
     }
 
