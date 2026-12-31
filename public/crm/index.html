@@ -1157,7 +1157,7 @@
         <button type="button" class="btn-secondary" id="qShareDownloadPdf" disabled>Download PDF to Attach</button>
         <button type="button" class="btn-primary" id="qShareModalSend" disabled>Open Email Draft</button>
       </div>
-      <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">Note: CRM will open your email/WhatsApp app with the recipient and message pre-filled. Doer must attach the downloaded quotation PDF manually before pressing Send.</div>
+      <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">Email: CRM sends directly from sales@panacheevents.in with the quotation PDF attached. WhatsApp: CRM opens WhatsApp; download and attach the PDF manually.</div>
     </div>
   </div>
 
@@ -3744,9 +3744,9 @@
     document.getElementById('qShareMessage').value = '';
     status.textContent = '';
     sendBtn.disabled = true;
-    sendBtn.textContent = method === 'email' ? 'Open Email Draft' : 'Open WhatsApp';
+    sendBtn.textContent = method === 'email' ? 'Send Email' : 'Open WhatsApp';
     var downloadBtn = document.getElementById('qShareDownloadPdf');
-    if (downloadBtn) downloadBtn.disabled = true;
+    if (downloadBtn) { downloadBtn.disabled = true; downloadBtn.style.display = method === 'email' ? 'none' : ''; }
     modal.style.display = 'flex';
 
     if (!id) {
@@ -3772,11 +3772,11 @@
         recipientInput.value = recipient;
         document.getElementById('qShareSubject').value = subject;
         document.getElementById('qShareMessage').value = body;
-        subtitle.textContent = 'Quotation No. ' + quoteNo + ' · Customer: ' + name + ' · Download the PDF and attach it manually in your email/WhatsApp app.';
-        status.textContent = method === 'email' ? 'Review details, download the PDF, then open your email draft and attach the PDF before sending.' : 'Review details, download the PDF, then open WhatsApp and attach the PDF document before sending.';
+        subtitle.textContent = method === 'email' ? ('Quotation No. ' + quoteNo + ' · Customer: ' + name + ' · Email will be sent from sales@panacheevents.in with PDF attached.') : ('Quotation No. ' + quoteNo + ' · Customer: ' + name + ' · Download and attach the PDF in WhatsApp.');
+        status.textContent = method === 'email' ? 'Review the recipient, subject and message. CRM will send the email from sales@panacheevents.in and attach the PDF automatically.' : 'Review details, download the PDF, then open WhatsApp and attach the PDF document before sending.';
         quotationShareDraft = { quotationId: id, method: method, recipient: recipient, pdfUrl: info.pdfUrl || window.__activeQuotationUrl || '', quoteNo: quoteNo };
-        if (downloadBtn) downloadBtn.disabled = !quotationShareDraft.pdfUrl;
-        sendBtn.textContent = method === 'email' ? 'Open Email Draft' : 'Open WhatsApp';
+        if (downloadBtn) { downloadBtn.disabled = !quotationShareDraft.pdfUrl; downloadBtn.style.display = method === 'email' ? 'none' : ''; }
+        sendBtn.textContent = method === 'email' ? 'Send Email' : 'Open WhatsApp';
         sendBtn.disabled = false;
       })
       .catch(function (e) {
@@ -3811,31 +3811,54 @@
     var subject = document.getElementById('qShareSubject').value.trim();
     var body = document.getElementById('qShareMessage').value.trim();
     var status = document.getElementById('qShareModalStatus');
+    var sendBtn = document.getElementById('qShareModalSend');
     if (!body) { status.textContent = 'Please enter a message before continuing.'; return; }
     if (draft.method === 'email' && !subject) { status.textContent = 'Please enter an email subject.'; return; }
-    if (!draft.pdfUrl) { status.textContent = 'PDF link is not available. Please generate and save the quotation PDF first.'; return; }
-
-    var targetUrl = draft.method === 'email'
-      ? 'mailto:' + encodeURIComponent(draft.recipient) + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body)
-      : 'https://wa.me/' + encodeURIComponent(draft.recipient) + '?text=' + encodeURIComponent(body);
-
-    if (draft.method === 'email') window.location.href = targetUrl;
-    else window.open(targetUrl, '_blank', 'noopener,noreferrer');
-
-    status.textContent = 'Compose window opened. Attach the downloaded quotation PDF manually, then press Send in your app.';
-    toast('Draft opened. Please attach the downloaded quotation PDF manually before sending.', 'success');
+    if (draft.method === 'whatsapp' && !draft.pdfUrl) { status.textContent = 'PDF link is not available. Please generate and save the quotation PDF first.'; return; }
 
     var requestKey = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : ('manual-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12));
+    sendBtn.disabled = true;
+    var payload = { quotationId: draft.quotationId, method: draft.method, subject: subject, body: body, idempotencyKey: requestKey };
+
+    if (draft.method === 'email') {
+      status.textContent = 'Sending quotation email from sales@panacheevents.in with the PDF attached…';
+      fetch('/api/quotation/share', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(function (r) {
+        return r.json().then(function (d) {
+          if (!r.ok || !d.success) throw new Error(d.message || 'Email could not be sent.');
+          return d;
+        });
+      }).then(function (d) {
+        status.textContent = 'Quotation email sent successfully from sales@panacheevents.in to ' + draft.recipient + '. PDF was attached automatically.';
+        document.getElementById('qShareStatus').textContent = 'Email sent from sales@panacheevents.in to ' + draft.recipient + '.';
+        toast('Quotation email sent successfully.', 'success');
+        if (typeof loadQuotationShareHistory === 'function' && window.__activeQuotationId === draft.quotationId) loadQuotationShareHistory();
+      }).catch(function (e) {
+        status.textContent = e.message || 'Email could not be sent. Please try again.';
+        toast(status.textContent, 'error');
+      }).finally(function () { sendBtn.disabled = false; });
+      return;
+    }
+
+    var targetUrl = 'https://wa.me/' + encodeURIComponent(draft.recipient) + '?text=' + encodeURIComponent(body);
+    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    status.textContent = 'WhatsApp opened. Download and attach the quotation PDF manually, then press Send.';
+    toast('WhatsApp draft opened. Attach the quotation PDF before sending.', 'success');
+    payload.manual = true;
     fetch('/api/quotation/share', {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ quotationId: draft.quotationId, method: draft.method, subject: subject, body: body, manual: true, idempotencyKey: requestKey })
+      body: JSON.stringify(payload)
     }).then(function (r) { return r.json(); }).then(function (d) {
       if (d && d.success) {
-        document.getElementById('qShareStatus').textContent = 'Manual ' + draft.method + ' draft opened. Doer must attach the PDF and complete sending.';
+        document.getElementById('qShareStatus').textContent = 'WhatsApp draft opened. Attach the PDF and complete sending.';
         if (typeof loadQuotationShareHistory === 'function' && window.__activeQuotationId === draft.quotationId) loadQuotationShareHistory();
-      }
-    }).catch(function (e) { console.warn('Could not log manual quotation share:', e); });
+      } else if (d && d.message) { status.textContent = d.message; }
+    }).catch(function (e) { console.warn('Could not log manual WhatsApp share:', e); })
+      .finally(function () { sendBtn.disabled = false; });
   }
 
   function loadQuotationShareHistory() {
