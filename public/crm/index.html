@@ -1073,11 +1073,13 @@
           <div class="field"><label>Number of Days *</label><input type="number" id="qDays" min="1" step="1" value="1"></div>
           <div class="field"><label>Work Duration</label><select id="qWorkDuration"><option value="">Select duration</option><option>1 Day</option><option>2 Days</option><option>3 Days</option><option>1 Week</option><option value="Custom Duration">Custom Duration</option></select></div>
           <div class="field" id="qCustomDurationWrap" style="display:none;"><label>Custom Work Duration</label><input type="text" id="qCustomDuration" placeholder="e.g. 10 working days"></div>
+          <div class="field"><label>Rental Duration</label><input type="text" id="qRentalDuration" placeholder="e.g. 3 Days / 2 Months"></div>
           <div class="field"><label>Sales Person / BDM Name *</label><input type="text" id="qSalesPerson"></div>
           <div class="field"><label>Sales Person / BDM Mobile *</label><input type="text" id="qSalesPersonMobile"></div>
           <div class="field" style="grid-column:1/-1;"><label>Client Requirement</label><input type="text" id="qClientRequirement"></div>
           <div class="field" style="grid-column:1/-1;"><label>Detail Requirements</label><input type="text" id="qDetailRequirements"></div>
-          <div class="field" style="grid-column:1/-1;"><label>Remarks (Optional)</label><textarea id="qRemarks" rows="3" placeholder="Additional notes, special instructions, terms or client-specific information"></textarea></div>
+          <div class="field" style="grid-column:1/-1;"><label>Remarks (Optional)</label><textarea id="qRemarks" rows="2" placeholder="Additional notes or client-specific information"></textarea></div>
+          <div class="field" style="grid-column:1/-1;"><label>Terms &amp; Conditions (Editable)</label><textarea id="qTermsConditions" rows="5"></textarea></div>
         </div>
       </div>
 
@@ -1090,7 +1092,7 @@
               <th>Particulars</th>
               <th class="col-size">Size (Sqft)</th>
               <th class="col-qty">Qty</th>
-              <th class="col-rate">Rate</th>
+              <th class="col-rate">Rate / Unit</th>
               <th class="col-amt">Amount</th>
               <th class="col-rm"></th>
             </tr>
@@ -3399,6 +3401,8 @@
     document.getElementById('qCustomDuration').value = '';
     document.getElementById('qCustomDurationWrap').style.display = 'none';
     document.getElementById('qRemarks').value = '';
+    document.getElementById('qRentalDuration').value = '';
+    document.getElementById('qTermsConditions').value = 'Inclusive: Installation, Dismantlement & Labor charges.\nAdditional Expenses: Any additional expenses beyond the approved quotation will be charged at actuals.\nPayment Terms: 50% advance upon confirmation, 30% upon material delivery, 20% after installation completion.\nLosses and Damages: Losses or damages will be recovered at actual cost.\nForce Majeure: The company shall not be liable for loss, injury or damage arising from unforeseen weather or other force majeure events.';
     document.getElementById('qShareActions').style.display = 'none';
     document.getElementById('qShareStatus').textContent = '';
     window.__activeQuotationId = null; window.__activeQuotationUrl = null;
@@ -3424,13 +3428,15 @@
       '<td><input type="text" class="q-item-particulars" placeholder="Item description" value="' + escapeHtml(data.particulars || '') + '"></td>' +
       '<td class="col-size"><input type="number" class="q-item-size" min="0" step="0.01" placeholder="Optional" value="' + escapeHtml(data.size || '') + '"></td>' +
       '<td class="col-qty"><input type="number" class="q-item-qty" min="0" step="0.01" placeholder="Optional" value="' + escapeHtml(data.qty || '') + '"></td>' +
-      '<td class="col-rate"><input type="number" class="q-item-rate" min="0" step="0.01" placeholder="0.00" value="' + escapeHtml(data.rate || '') + '"></td>' +
+      '<td class="col-rate"><input type="number" class="q-item-rate" min="0" step="0.01" placeholder="0.00" value="' + escapeHtml(data.rate || '') + '"><select class="q-item-unit" aria-label="Rate unit"><option value="Per Sq. Ft.">Per Sq. Ft.</option><option value="Per Day">Per Day</option><option value="Per Month">Per Month</option><option value="Per Event">Per Event</option></select></td>' +
       '<td class="col-amt q-item-amt">0.00</td>' +
       '<td class="col-rm"><button class="quote-remove-btn" type="button" title="Remove">×</button></td>';
     tbody.appendChild(row);
     row.querySelector('.q-item-size').addEventListener('input', recalcQuotationTotals);
     row.querySelector('.q-item-qty').addEventListener('input', recalcQuotationTotals);
     row.querySelector('.q-item-rate').addEventListener('input', recalcQuotationTotals);
+    row.querySelector('.q-item-unit').value = data.rateUnit || 'Per Sq. Ft.';
+    row.querySelector('.q-item-unit').addEventListener('change', recalcQuotationTotals);
     row.querySelector('.q-item-particulars').addEventListener('input', function() { this.classList.remove('error'); });
     row.querySelector('.quote-remove-btn').addEventListener('click', function() {
       row.remove();
@@ -3461,19 +3467,13 @@
     var hasSize = (sizeNum !== null && isFinite(sizeNum) && sizeNum > 0);
     var hasQty  = (qtyNum  !== null && isFinite(qtyNum)  && qtyNum  > 0);
     var hasRate = (rateNum !== null && isFinite(rateNum) && rateNum > 0);
+    var unit = row.querySelector('.q-item-unit').value;
 
     var amount = 0;
     var valid = false;
-    if (hasRate && hasSize && hasQty) {
-      amount = sizeNum * qtyNum * rateNum;
-      valid = true;
-    } else if (hasRate && hasSize) {
-      amount = sizeNum * rateNum;
-      valid = true;
-    } else if (hasRate && hasQty) {
-      amount = qtyNum * rateNum;
-      valid = true;
-    }
+    if (hasRate && unit === 'Per Sq. Ft.' && hasSize) { amount = sizeNum * rateNum; valid = true; }
+    else if (hasRate && unit !== 'Per Sq. Ft.' && hasQty) { amount = qtyNum * rateNum; valid = true; }
+    else if (hasRate && hasSize && hasQty) { amount = sizeNum * qtyNum * rateNum; valid = true; }
     amount = Math.round(amount * 100) / 100;
     return { amount: amount, valid: valid, hasSize: hasSize, hasQty: hasQty, hasRate: hasRate };
   }
@@ -3600,6 +3600,7 @@
         size: sizeStr,
         qty:  qtyStr,
         rate: (hasRate ? rateNum : rateStr),
+        rateUnit: r.querySelector('.q-item-unit').value,
         amount: amount
       });
     });
@@ -3618,6 +3619,8 @@
       salesPerson: document.getElementById('qSalesPerson').value.trim(),
       salesPersonMobile: document.getElementById('qSalesPersonMobile').value.trim(),
       workDuration: document.getElementById('qWorkDuration').value === 'Custom Duration' ? document.getElementById('qCustomDuration').value.trim() : document.getElementById('qWorkDuration').value,
+      rentalDuration: document.getElementById('qRentalDuration').value.trim(),
+      termsConditions: document.getElementById('qTermsConditions').value.trim(),
       remarks: document.getElementById('qRemarks').value.trim(),
       clientRequirement: document.getElementById('qClientRequirement').value.trim(),
       detailRequirements: document.getElementById('qDetailRequirements').value.trim(),
