@@ -137,6 +137,21 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     txt('GRAND TOTAL', 283, top + 64.5, 7.6, bold, INDIGO); txtR(inr(grandTotal), 551, top + 64.5, 10.5, bold, INDIGO);
     top += 80 + 17;
 
+    // ---- client remarks (optional) ----
+    const remarks = String(p.remarks || '').trim();
+    if (remarks) {
+      const remarkLines = wrap(remarks, font, 7.2, 492);
+      const remarkH = 28 + Math.min(2, remarkLines.length) * 7.5;
+      if (top + remarkH + 8 > LIMIT) newPage();
+      hline(L, R, top, rgb(0.88, 0.9, 0.98), 0.8);
+      spaced('REMARKS', L, top + 15.5, 6.3, bold, INDIGO, 1.1);
+      hline(L, R, top + 25.5, BORDER, 0.6);
+      top += 39;
+      for (const line of remarkLines.slice(0, 2)) { txt(line, 46.5, top, 6.2, font, DARK); top += 7.5; }
+      top += 7;
+    }
+
+
     // ---- terms & conditions ----
     const termsText = String(p.termsConditions || 'Inclusive: Installation, Dismantlement & Labor charges.\\nAdditional Expenses: Any additional expenses beyond the approved quotation will be charged at actuals.\\nPayment Terms: 50% advance upon confirmation, 30% upon material delivery, 20% after installation completion.\\nLosses and Damages: Losses or damages will be recovered at actual cost.\\nForce Majeure: The company shall not be liable for loss, injury or damage arising from unforeseen weather or other force majeure events.');
     const terms = termsText.split(/\\r?\\n/).map((t: string) => ({ t })).filter((t: any) => t.t.trim());
@@ -151,20 +166,6 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
       wrap(tm.t, font, 5.8, 502).slice(0, 2).forEach((ln, k) => { txt(ln, 49.5, top, 5.8, font, rgb(0.25, 0.27, 0.32)); if (k < Math.min(2, wrap(tm.t, font, 5.8, 502).length) - 1) top += 7.2; });
       top += 8.2;
     });
-
-    // ---- client remarks (optional) ----
-    const remarks = String(p.remarks || '').trim();
-    if (remarks) {
-      const remarkLines = wrap(remarks, font, 7.2, 492);
-      const remarkH = 28 + Math.min(2, remarkLines.length) * 7.5;
-      if (top + remarkH + 8 > LIMIT) newPage();
-      hline(L, R, top, rgb(0.88, 0.9, 0.98), 0.8);
-      spaced('REMARKS', L, top + 15.5, 6.3, bold, INDIGO, 1.1);
-      hline(L, R, top + 25.5, BORDER, 0.6);
-      top += 39;
-      for (const line of remarkLines.slice(0, 2)) { txt(line, 46.5, top, 6.2, font, DARK); top += 7.5; }
-      top += 7;
-    }
 
     // ---- signature card ----
     top += 6;
