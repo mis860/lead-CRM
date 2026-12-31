@@ -2,15 +2,27 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase';
 import { ENV } from '@/lib/env';
-import { fetchScopedLeads } from '@/lib/rpc/leads';
+import { fetchScopedLeads, normalizeLeadKey } from '@/lib/rpc/leads';
+import { getConfig } from '@/lib/config';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const fail=(message:string,status:number)=>NextResponse.json({success:false,message},{status});
+
+async function getShareableLead(sb:any, session:any, leadId:string) {
+ const scoped=await fetchScopedLeads(session);
+ const visible=scoped.get(normalizeLeadKey(leadId))||scoped.get(leadId);
+ if(visible)return visible;
+ const {data:lead}=await sb.from('leads').select('lead_id,assigned_name,contact,email,customer_name').eq('lead_id',leadId).maybeSingle();
+ const allowed=String(await getConfig('share_quotation_allowed_assignee')||'indu hada').trim().toLowerCase();
+ if(lead&&String(lead.assigned_name||'').trim().toLowerCase()===allowed)return lead;
+ return null;
+}
+
 export async function GET(req:NextRequest){
  const s=await requireSession(req); if(!s)return fail('Session expired.',401);
  const id=req.nextUrl.searchParams.get('quotationId')||''; if(!id)return fail('Quotation ID required.',400);
  const sb=supabaseAdmin(); const {data:q}=await sb.from('quotations').select('id,lead_id,pdf_url,storage_path,quotation_no,customer_name').eq('id',id).maybeSingle(); if(!q)return fail('Quotation not found.',404);
- const leads=await fetchScopedLeads(s); const key=String(q.lead_id||'').toLowerCase().replace(/[^a-z0-9]/g,''); if(!leads.has(key)&&!leads.has(q.lead_id))return fail('Access denied.',403);
+ const lead=await getShareableLead(sb,s,String(q.lead_id||'')); if(!lead)return fail('Access denied.',403);
  const {data:contact}=await sb.from('leads').select('email,contact,customer_name').eq('lead_id',q.lead_id).maybeSingle();
  let pdfUrl=q.pdf_url||'';
  if(q.storage_path){const {data:signed,error:signedError}=await sb.storage.from(ENV.QUOTATIONS_BUCKET).createSignedUrl(q.storage_path,7*24*60*60);if(signedError||!signed?.signedUrl)return fail('Could not prepare the latest quotation PDF link.',500);pdfUrl=signed.signedUrl;}
@@ -23,7 +35,7 @@ export async function POST(req:NextRequest){
  const id=String(b.quotationId||''),method=String(b.method||''),key=String(b.idempotencyKey||'');
  if(!id||!['email','whatsapp'].includes(method)||!/^[a-z0-9-]{12,100}$/i.test(key))return fail('Invalid sharing request.',400);
  const sb=supabaseAdmin(); const {data:q}=await sb.from('quotations').select('*').eq('id',id).maybeSingle();if(!q)return fail('Quotation not found.',404);
- const leads=await fetchScopedLeads(s);const lk=String(q.lead_id||'').toLowerCase().replace(/[^a-z0-9]/g,'');const lead=leads.get(lk)||leads.get(q.lead_id);if(!lead)return fail('Access denied.',403);
+ const lead=await getShareableLead(sb,s,String(q.lead_id||''));if(!lead)return fail('Access denied.',403);
  const {data:leadContact}=await sb.from('leads').select('email,contact').eq('lead_id',q.lead_id).maybeSingle();
  const recipient=method==='email'?String(leadContact?.email||'').trim():String(leadContact?.contact||lead.contact||q.mobile||'').replace(/[^0-9]/g,'');
  if(!recipient)return fail(method==='email'?'Registered client email missing in Lead Details.':'Client WhatsApp/mobile missing in Lead Details.',400);
