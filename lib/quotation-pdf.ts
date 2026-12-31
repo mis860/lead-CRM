@@ -78,7 +78,6 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     hline(L, R, 138.5, INDIGO, 1.4);
     hline(L, R, 177, INDIGO, 1.4);
     spaced('QUOTATION', (L + R) / 2, 157.5, 15, bold, INDIGO, 6, true);
-    if (p.quotationNo) txtR('Quotation No: ' + p.quotationNo, R, 185, 7.5, bold, GRAY);
 
     // ---- info card ----
     rrect(L, 192, CW, 94, 5, { color: CARD, borderColor: BORDER, borderWidth: 0.8 });
@@ -87,9 +86,8 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     spaced('QUOTATION DETAILS', 310, 205, 6.3, bold, INDIGO, 1.1);
     hline(46.5, 285.5, 214.5, BORDER); hline(310, 550, 214.5, BORDER);
     const leftRows: [string, any][] = [['Customer Name', p.customerName], ['Contact Person', p.contactPerson], ['Mobile No.', p.mobile], ['Location', p.location]];
-    const rightRows: [string, any][] = [['Date', p.eventDate], ['Days', p.days], ['Work Duration', p.workDuration || '-'], ['Rental Duration', p.rentalDuration || '-'], ['Sales Person', p.salesPerson], ['Sales Mobile', p.salesPersonMobile]];
-    Array.from({ length: Math.max(leftRows.length, rightRows.length) }, (_, i) => i).forEach((i) => {
-      const [lbl, val] = leftRows[i] || ['', ''];
+    const rightRows: [string, any][] = [['Date', p.eventDate], ['Days', p.days], ['Sales Person', p.salesPerson], ['Sales Mobile', p.salesPersonMobile]];
+    leftRows.forEach(([lbl, val], i) => {
       const t = 226.6 + i * 13.9;
       txt(lbl, 46.5, t, 7, bold, GRAY); txt(val, 125, t, 7.4, font, DARK);
       txt(rightRows[i][0], 310, t, 7, bold, GRAY); txt(rightRows[i][1], 388.5, t, 7.4, font, DARK);
@@ -100,24 +98,23 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     hline(L, R, 314, BORDER);
     let top = 321;
     rect(L, top, CW, 12.5, { color: INDIGO });
-    const colC = { sno: 50, part: 157, size: 276, qty: 326, rate: 397, unit: 470, amt: 545 };
+    const colC = { sno: 53.6, part: 182, size: 319, qty: 371, rate: 448, amt: 520 };
     txtC('S.NO', colC.sno, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('PARTICULARS', colC.part, top + 6.3, 6.6, bold, rgb(1, 1, 1));
     txtC('SIZE(Sqft)', colC.size, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('QTY', colC.qty, top + 6.3, 6.6, bold, rgb(1, 1, 1));
-    txtC('RATE', colC.rate, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('UNIT', colC.unit, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('AMOUNT', colC.amt, top + 6.3, 6.6, bold, rgb(1, 1, 1));
+    txtC('RATE', colC.rate, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('AMOUNT', colC.amt, top + 6.3, 6.6, bold, rgb(1, 1, 1));
     top += 12.5;
     const LIMIT = 748; // content must end above the footer
-    const newPage = () => { /* one-page quotation: compact remaining content on the same page */ };
+    const newPage = () => { page = doc.addPage([W, H]); top = 40; };
     for (const it of items) {
-      const lines = wrap(it.particulars, font, 6.4, 145).slice(0, 2);
-      const rh = Math.max(16, lines.length * 7.2 + 7);
+      const lines = wrap(it.particulars, font, 7.2, 180);
+      const rh = Math.max(22.4, lines.length * 9.5 + 12);
       if (top + rh > LIMIT) newPage();
       const mid = top + rh / 2;
       txtC(it.sno, colC.sno + 1, mid, 7.2, font, GRAY);
-      lines.forEach((ln, i) => txt(ln, 73, mid - ((lines.length - 1) * 7.2) / 2 + i * 7.2, 6.4, font, DARK));
+      lines.forEach((ln, i) => txt(ln, 84, mid - ((lines.length - 1) * 9.5) / 2 + i * 9.5, 7.2, font, DARK));
       txtC(it.size || '-', colC.size, mid, 7.2, font, GRAY);
       txtC(it.qty || '-', colC.qty, mid, 7.2, bold, DARK);
-      txtR(inr(it.rate), 425, mid, 6.6, font, GRAY);
-      txtC(safe(it.rateUnit || 'Per Sq. Ft.'), colC.unit, mid, 5.7, font, GRAY);
+      txtR(inr(it.rate), 470, mid, 7.2, font, GRAY);
       txtR(inr(it.amount), 553, mid, 7.2, bold, DARK);
       hline(L, R, top + rh, BORDER, 0.5);
       top += rh;
@@ -137,25 +134,15 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     txt('GRAND TOTAL', 283, top + 64.5, 7.6, bold, INDIGO); txtR(inr(grandTotal), 551, top + 64.5, 10.5, bold, INDIGO);
     top += 80 + 17;
 
-    // ---- client remarks (optional) ----
-    const remarks = String(p.remarks || '').trim();
-    if (remarks) {
-      const remarkLines = wrap(remarks, font, 7.2, 492);
-      const remarkH = 28 + Math.min(2, remarkLines.length) * 7.5;
-      if (top + remarkH + 8 > LIMIT) newPage();
-      hline(L, R, top, rgb(0.88, 0.9, 0.98), 0.8);
-      spaced('REMARKS', L, top + 15.5, 6.3, bold, INDIGO, 1.1);
-      hline(L, R, top + 25.5, BORDER, 0.6);
-      top += 39;
-      for (const line of remarkLines.slice(0, 2)) { txt(line, 46.5, top, 6.2, font, DARK); top += 7.5; }
-      top += 7;
-    }
-
-
     // ---- terms & conditions ----
-    const termsText = String(p.termsConditions || 'Inclusive: Installation, Dismantlement & Labor charges.\\nAdditional Expenses: Any additional expenses beyond the approved quotation will be charged at actuals.\\nPayment Terms: 50% advance upon confirmation, 30% upon material delivery, 20% after installation completion.\\nLosses and Damages: Losses or damages will be recovered at actual cost.\\nForce Majeure: The company shall not be liable for loss, injury or damage arising from unforeseen weather or other force majeure events.');
-    const terms = termsText.split(/\\r?\\n/).map((t: string) => ({ t })).filter((t: any) => t.t.trim());
-    const termH = terms.reduce((h, tm) => h + Math.min(2, wrap(tm.t, font, 5.8, 502).length) * 7.2 + 1, 0);
+    const terms: { t: string; bullets?: string[] }[] = [
+      { t: 'Inclusive: Installation, Dismantlement & Labor charges.' },
+      { t: 'Additional Expenses: If there are any additional expenses beyond what is approved or mentioned in the list, would be chargeable accordingly on actuals.' },
+      { t: 'Payment Terms:', bullets: ['50% advance upon confirmation.', '30% upon material delivery at site.', '20% immediately after installation completion.'] },
+      { t: 'Losses and Damages: Any losses or damages will be recovered based on actual costs incurred.' },
+      { t: 'Force Majeure & Liability Disclaimer: We shall not be held liable for any loss of life, injury, or damage to property/materials arising directly or indirectly from extreme or unforeseen weather conditions, including but not limited to storm winds, thunderstorms, heavy rainfall, lightning, or other acts of nature. Necessary safety measures and precautions will be advised and implemented to the extent reasonably practicable; however, the company shall not be responsible for consequences arising from such force majeure events.' },
+    ];
+    const termH = terms.reduce((h, tm) => h + wrap(tm.t, font, 7, 502).length * 10.4 + (tm.bullets ? tm.bullets.length * 12.8 : 0) + 3, 0);
     if (top + 28 + termH > LIMIT) newPage();
     hline(L, R, top, rgb(0.88, 0.9, 0.98), 0.8);
     spaced('TERMS & CONDITIONS', L, top + 15.5, 6.3, bold, INDIGO, 1.1);
@@ -163,8 +150,14 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     top += 40;
     terms.forEach((tm, i) => {
       txt((i + 1) + '.', 39, top, 7, font, rgb(0.25, 0.27, 0.32));
-      wrap(tm.t, font, 5.8, 502).slice(0, 2).forEach((ln, k) => { txt(ln, 49.5, top, 5.8, font, rgb(0.25, 0.27, 0.32)); if (k < Math.min(2, wrap(tm.t, font, 5.8, 502).length) - 1) top += 7.2; });
-      top += 8.2;
+      wrap(tm.t, font, 7, 502).forEach((ln, k) => { txt(ln, 49.5, top, 7, font, rgb(0.25, 0.27, 0.32)); if (k < wrap(tm.t, font, 7, 502).length - 1) top += 10.4; });
+      top += 12.8;
+      (tm.bullets || []).forEach((b) => {
+        page.drawCircle({ x: 50, y: Y(top), size: 0.9, color: GRAY });
+        txt(b, 59, top, 6.8, font, GRAY);
+        top += 12.8;
+      });
+      top += 3;
     });
 
     // ---- signature card ----
