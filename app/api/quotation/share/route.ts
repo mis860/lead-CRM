@@ -66,7 +66,21 @@ export async function POST(req:NextRequest){
   }else throw new Error('Quotation PDF is unavailable. Regenerate this quotation before sharing.');
   const filename=('Quotation-'+(q.quotation_no||id)).replace(/[^a-z0-9._-]/gi,'-')+'.pdf';let providerId='';
   if(method==='email'){
-   const res=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+ENV.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:ENV.QUOTATION_FROM_EMAIL,to:[recipient],subject:String(b.subject||'Quotation - Panache Events'),text:String(b.body||'Please find attached your quotation from Panache Events.'),attachments:[{filename,content:bytes.toString('base64')}]})});
+   const extra=b.additionalAttachments;
+   if(extra!==undefined&&!Array.isArray(extra))throw new Error('Additional attachments must be a PDF file list.');
+   const extraFiles:Array<{filename:string;content:string}>=[];
+   let extraBytes=0;
+   for(const item of (extra||[])){
+    const name=String(item?.filename||'').trim();
+    const content=String(item?.content||'');
+    if(!name||!name.toLowerCase().endsWith('.pdf')||!/^[A-Za-z0-9+/]*={0,2}$/.test(content))throw new Error('Only valid PDF attachments are allowed.');
+    const fileBytes=Buffer.from(content,'base64');
+    if(fileBytes.subarray(0,5).toString()!=='%PDF-')throw new Error('Attachment '+name+' is not a valid PDF file.');
+    extraBytes+=fileBytes.length;
+    if(extraBytes>3*1024*1024)throw new Error('Additional PDF attachments must be 3 MB or smaller in total.');
+    extraFiles.push({filename:name.replace(/[^a-z0-9._-]/gi,'_'),content:fileBytes.toString('base64')});
+   }
+   const res=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+ENV.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:ENV.QUOTATION_FROM_EMAIL,to:[recipient],subject:String(b.subject||'Quotation - Panache Events'),text:String(b.body||'Please find attached your quotation from Panache Events.'),attachments:[{filename,content:bytes.toString('base64')},...extraFiles]})});
    const data:any=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.message||'Email provider error '+res.status);providerId=data.id||'';
   }else{
    const base='https://graph.facebook.com/'+ENV.WHATSAPP_GRAPH_VERSION;
