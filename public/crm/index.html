@@ -3786,6 +3786,9 @@
       });
   }
 
+  // Expose the handler for inline quotation-history action buttons.
+  window.shareQuotation = shareQuotation;
+
   function downloadQuotationForManualAttach() {
     if (!quotationShareDraft || !quotationShareDraft.pdfUrl) {
       toast('Quotation PDF link is not available. Please generate the PDF again.', 'error');
