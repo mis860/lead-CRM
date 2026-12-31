@@ -56,14 +56,16 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
     if (qtyRaw !== '') { qtyNum = parseFloat(qtyRaw); if (isNaN(qtyNum) || !isFinite(qtyNum) || qtyNum < 0) return { success: false, code: 'VALIDATION_ERROR', message: 'Item #' + (i + 1) + ': Qty must be a non-negative number.' }; }
     const hasSize = sizeNum !== null && sizeNum > 0;
     const hasQty = qtyNum !== null && qtyNum > 0;
-    if (!hasSize && !hasQty) return { success: false, code: 'VALIDATION_ERROR', message: 'Item #' + (i + 1) + ': Enter a positive Size or Qty.' };
+    const rateUnit = String(it.rateUnit || 'Per Sq. Ft.');
+    if (!['Per Sq. Ft.', 'Per Day', 'Per Month', 'Per Event'].includes(rateUnit)) return { success: false, code: 'VALIDATION_ERROR', message: 'Item #' + (i + 1) + ': Invalid rate unit.' };
+    if (rateUnit === 'Per Sq. Ft.' && !hasSize) return { success: false, code: 'VALIDATION_ERROR', message: 'Item #' + (i + 1) + ': Size is required for Per Sq. Ft. rate.' };
+    if (rateUnit !== 'Per Sq. Ft.' && !hasQty) return { success: false, code: 'VALIDATION_ERROR', message: 'Item #' + (i + 1) + ': Qty / duration is required for this rate unit.' };
     let amount: number;
-    if (hasSize && hasQty) amount = sizeNum! * qtyNum! * rateNum;
-    else if (hasSize) amount = sizeNum! * rateNum;
+    if (rateUnit === 'Per Sq. Ft.') amount = sizeNum! * rateNum;
     else amount = qtyNum! * rateNum;
     amount = Math.round(amount * 100) / 100;
     total += amount;
-    items.push({ sno: i + 1, particulars, size: sizeRaw, qty: qtyRaw, rate: rateNum, rateUnit: String(it.rateUnit || 'Per Sq. Ft.'), amount });
+    items.push({ sno: i + 1, particulars, size: sizeRaw, qty: qtyRaw, rate: rateNum, rateUnit, amount });
   }
   total = Math.round(total * 100) / 100;
   let gstPercent = parseFloat(p.gstPercent);
