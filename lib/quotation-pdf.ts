@@ -87,7 +87,7 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     spaced('QUOTATION DETAILS', 310, 205, 6.3, bold, INDIGO, 1.1);
     hline(46.5, 285.5, 214.5, BORDER); hline(310, 550, 214.5, BORDER);
     const leftRows: [string, any][] = [['Customer Name', p.customerName], ['Contact Person', p.contactPerson], ['Mobile No.', p.mobile], ['Location', p.location]];
-    const rightRows: [string, any][] = [['Date', p.eventDate], ['Days', p.days], ['Work Duration', p.workDuration || '-'], ['Sales Person', p.salesPerson], ['Sales Mobile', p.salesPersonMobile]];
+    const rightRows: [string, any][] = [['Date', p.eventDate], ['Days', p.days], ['Work Duration', p.workDuration || '-'], ['Rental Duration', p.rentalDuration || '-'], ['Sales Person', p.salesPerson], ['Sales Mobile', p.salesPersonMobile]];
     Array.from({ length: Math.max(leftRows.length, rightRows.length) }, (_, i) => i).forEach((i) => {
       const [lbl, val] = leftRows[i] || ['', ''];
       const t = 226.6 + i * 13.9;
@@ -106,17 +106,17 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     txtC('RATE', colC.rate, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('AMOUNT', colC.amt, top + 6.3, 6.6, bold, rgb(1, 1, 1));
     top += 12.5;
     const LIMIT = 748; // content must end above the footer
-    const newPage = () => { page = doc.addPage([W, H]); top = 40; };
+    const newPage = () => { /* one-page quotation: compact remaining content on the same page */ };
     for (const it of items) {
-      const lines = wrap(it.particulars, font, 7.2, 180);
-      const rh = Math.max(22.4, lines.length * 9.5 + 12);
+      const lines = wrap(it.particulars, font, 6.4, 180).slice(0, 2);
+      const rh = Math.max(16, lines.length * 7.2 + 7);
       if (top + rh > LIMIT) newPage();
       const mid = top + rh / 2;
       txtC(it.sno, colC.sno + 1, mid, 7.2, font, GRAY);
-      lines.forEach((ln, i) => txt(ln, 84, mid - ((lines.length - 1) * 9.5) / 2 + i * 9.5, 7.2, font, DARK));
+      lines.forEach((ln, i) => txt(ln, 84, mid - ((lines.length - 1) * 7.2) / 2 + i * 7.2, 6.4, font, DARK));
       txtC(it.size || '-', colC.size, mid, 7.2, font, GRAY);
       txtC(it.qty || '-', colC.qty, mid, 7.2, bold, DARK);
-      txtR(inr(it.rate), 470, mid, 7.2, font, GRAY);
+      txtR(inr(it.rate) + ' ' + safe(it.rateUnit || 'Per Sq. Ft.'), 485, mid, 6.2, font, GRAY);
       txtR(inr(it.amount), 553, mid, 7.2, bold, DARK);
       hline(L, R, top + rh, BORDER, 0.5);
       top += rh;
@@ -137,14 +137,9 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     top += 80 + 17;
 
     // ---- terms & conditions ----
-    const terms: { t: string; bullets?: string[] }[] = [
-      { t: 'Inclusive: Installation, Dismantlement & Labor charges.' },
-      { t: 'Additional Expenses: If there are any additional expenses beyond what is approved or mentioned in the list, would be chargeable accordingly on actuals.' },
-      { t: 'Payment Terms:', bullets: ['50% advance upon confirmation.', '30% upon material delivery at site.', '20% immediately after installation completion.'] },
-      { t: 'Losses and Damages: Any losses or damages will be recovered based on actual costs incurred.' },
-      { t: 'Force Majeure & Liability Disclaimer: We shall not be held liable for any loss of life, injury, or damage to property/materials arising directly or indirectly from extreme or unforeseen weather conditions, including but not limited to storm winds, thunderstorms, heavy rainfall, lightning, or other acts of nature. Necessary safety measures and precautions will be advised and implemented to the extent reasonably practicable; however, the company shall not be responsible for consequences arising from such force majeure events.' },
-    ];
-    const termH = terms.reduce((h, tm) => h + wrap(tm.t, font, 7, 502).length * 10.4 + (tm.bullets ? tm.bullets.length * 12.8 : 0) + 3, 0);
+    const termsText = String(p.termsConditions || 'Inclusive: Installation, Dismantlement & Labor charges.\\nAdditional Expenses: Any additional expenses beyond the approved quotation will be charged at actuals.\\nPayment Terms: 50% advance upon confirmation, 30% upon material delivery, 20% after installation completion.\\nLosses and Damages: Losses or damages will be recovered at actual cost.\\nForce Majeure: The company shall not be liable for loss, injury or damage arising from unforeseen weather or other force majeure events.');
+    const terms = termsText.split(/\\r?\\n/).map((t: string) => ({ t })).filter((t: any) => t.t.trim());
+    const termH = terms.reduce((h, tm) => h + Math.min(2, wrap(tm.t, font, 5.8, 502).length) * 7.2 + 1, 0);
     if (top + 28 + termH > LIMIT) newPage();
     hline(L, R, top, rgb(0.88, 0.9, 0.98), 0.8);
     spaced('TERMS & CONDITIONS', L, top + 15.5, 6.3, bold, INDIGO, 1.1);
@@ -152,27 +147,21 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     top += 40;
     terms.forEach((tm, i) => {
       txt((i + 1) + '.', 39, top, 7, font, rgb(0.25, 0.27, 0.32));
-      wrap(tm.t, font, 7, 502).forEach((ln, k) => { txt(ln, 49.5, top, 7, font, rgb(0.25, 0.27, 0.32)); if (k < wrap(tm.t, font, 7, 502).length - 1) top += 10.4; });
-      top += 12.8;
-      (tm.bullets || []).forEach((b) => {
-        page.drawCircle({ x: 50, y: Y(top), size: 0.9, color: GRAY });
-        txt(b, 59, top, 6.8, font, GRAY);
-        top += 12.8;
-      });
-      top += 3;
+      wrap(tm.t, font, 5.8, 502).slice(0, 2).forEach((ln, k) => { txt(ln, 49.5, top, 5.8, font, rgb(0.25, 0.27, 0.32)); if (k < Math.min(2, wrap(tm.t, font, 5.8, 502).length) - 1) top += 7.2; });
+      top += 8.2;
     });
 
     // ---- client remarks (optional) ----
     const remarks = String(p.remarks || '').trim();
     if (remarks) {
       const remarkLines = wrap(remarks, font, 7.2, 492);
-      const remarkH = 34 + remarkLines.length * 10.5;
+      const remarkH = 28 + Math.min(2, remarkLines.length) * 7.5;
       if (top + remarkH + 8 > LIMIT) newPage();
       hline(L, R, top, rgb(0.88, 0.9, 0.98), 0.8);
       spaced('REMARKS', L, top + 15.5, 6.3, bold, INDIGO, 1.1);
       hline(L, R, top + 25.5, BORDER, 0.6);
       top += 39;
-      for (const line of remarkLines) { txt(line, 46.5, top, 7.2, font, DARK); top += 10.5; }
+      for (const line of remarkLines.slice(0, 2)) { txt(line, 46.5, top, 6.2, font, DARK); top += 7.5; }
       top += 7;
     }
 
