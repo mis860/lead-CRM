@@ -416,7 +416,8 @@
     .quote-items-table .col-sno { width: 40px; text-align: center; }
     .quote-items-table .col-size { width: 80px; }
     .quote-items-table .col-qty { width: 70px; }
-    .quote-items-table .col-rate { width: 90px; }
+    .quote-items-table .col-rate { width: 78px; }
+    .quote-items-table .col-unit { width: 105px; }
     .quote-items-table .col-amt { width: 100px; text-align: right; font-weight: 700; color: var(--primary-dark); }
     .quote-items-table .col-rm { width: 40px; text-align: center; }
     .quote-remove-btn { background: #fef2f2; border: 1px solid #fecaca; color: var(--danger); width: 26px; height: 26px; border-radius: 6px; cursor: pointer; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; transition: all .15s; }
@@ -1092,7 +1093,8 @@
               <th>Particulars</th>
               <th class="col-size">Size (Sqft)</th>
               <th class="col-qty">Qty</th>
-              <th class="col-rate">Rate / Unit</th>
+              <th class="col-rate">Rate</th>
+              <th class="col-unit">Unit</th>
               <th class="col-amt">Amount</th>
               <th class="col-rm"></th>
             </tr>
@@ -3428,7 +3430,8 @@
       '<td><input type="text" class="q-item-particulars" placeholder="Item description" value="' + escapeHtml(data.particulars || '') + '"></td>' +
       '<td class="col-size"><input type="number" class="q-item-size" min="0" step="0.01" placeholder="Optional" value="' + escapeHtml(data.size || '') + '"></td>' +
       '<td class="col-qty"><input type="number" class="q-item-qty" min="0" step="0.01" placeholder="Optional" value="' + escapeHtml(data.qty || '') + '"></td>' +
-      '<td class="col-rate"><input type="number" class="q-item-rate" min="0" step="0.01" placeholder="0.00" value="' + escapeHtml(data.rate || '') + '"><select class="q-item-unit" aria-label="Rate unit"><option value="Per Sq. Ft.">Per Sq. Ft.</option><option value="Per Day">Per Day</option><option value="Per Month">Per Month</option><option value="Per Event">Per Event</option></select></td>' +
+      '<td class="col-rate"><input type="number" class="q-item-rate" min="0" step="0.01" placeholder="0.00" value="' + escapeHtml(data.rate || '') + '"></td>' +
+      '<td class="col-unit"><select class="q-item-unit" aria-label="Rate unit"><option value="Per Sq. Ft.">Per Sq. Ft.</option><option value="Per Day">Per Day</option><option value="Per Month">Per Month</option><option value="Per Event">Per Event</option></select></td>' +
       '<td class="col-amt q-item-amt">0.00</td>' +
       '<td class="col-rm"><button class="quote-remove-btn" type="button" title="Remove">×</button></td>';
     tbody.appendChild(row);
