@@ -111,7 +111,6 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
 
   // Item table with independent Rate and Unit columns.
   text('ITEM DETAILS', M + 1, 244, 9, bold, C.indigo);
-  text('All amounts in Indian Rupees (INR)', W - M, 245, 6.3, font, C.muted);
   const tableTop = 258, headH = 25;
   const widths = [34, 174, 62, 35, 66, 66, 98];
   const xs = [M];
