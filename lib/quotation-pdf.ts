@@ -167,15 +167,19 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     right(value, R - 9, yy + 1, grand ? 8.2 : 6.7, bold, grand ? INDIGO : DARK);
   });
 
-  // Remarks must appear immediately above Work Scope & Terms and Conditions.
-  let termsTop = summaryTop + summaryRows.length * summaryRowH + 9;
+  // Remarks sit on the left, opposite the subtotal / rental summary on the right.
   const remarks = String(p.remarks || '').trim();
+  let remarksBottom = summaryTop;
   if (remarks) {
-    txt('REMARKS', L + 7, termsTop, 6.6, bold, INDIGO);
-    const remarkLines = wrap(remarks, CW - 70, 5.8);
-    remarkLines.slice(0, 2).forEach((ln, i) => txt(ln, L + 70, termsTop + i * 7, 5.8, font, DARK));
-    termsTop += 15;
+    const remarksX = L + 7;
+    const remarksWidth = Math.max(120, summaryX - L - 28);
+    txt('REMARKS', remarksX, summaryTop + 2, 6.6, bold, INDIGO);
+    const remarkLines = wrap(remarks, remarksWidth, 5.8);
+    remarkLines.slice(0, 6).forEach((ln, i) => txt(ln, remarksX, summaryTop + 13 + i * 7, 5.8, font, DARK));
+    remarksBottom = summaryTop + 13 + Math.min(remarkLines.length, 6) * 7;
   }
+  // Keep the terms section below both columns so longer remarks never overlap totals.
+  let termsTop = Math.max(summaryTop + summaryRows.length * summaryRowH + 9, remarksBottom + 9);
   line(L, R, termsTop, BORDER, 0.55);
   txt('WORK SCOPE & TERMS AND CONDITIONS', L + 7, termsTop + 10, 7, bold, INDIGO);
   const defaultTerms = [
