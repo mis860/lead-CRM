@@ -33,7 +33,7 @@ export async function GET(req:NextRequest,{params}:{params:{id:string}}){
  const session=await requireSession(req); if(!session)return new NextResponse('Session expired. Please log in again.',{status:401});
  const sb=supabaseAdmin(); const {data:q}=await sb.from('quotations').select('*').eq('id',params.id).maybeSingle();
  if(!q)return new NextResponse('Quotation not found.',{status:404});
- const format=req.nextUrl.searchParams.get('format')||'html', download=req.nextUrl.searchParams.get('download')==='1';
+ const format=req.nextUrl.searchParams.get('format')||'pdf', download=req.nextUrl.searchParams.get('download')==='1';
  if(format==='html'&&!download)return new NextResponse(quotationHtml(q),{status:200,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
  // Always rebuild the PDF from the current Panache template, including historical
  // quotations whose stored file was created with the previous layout or in Drive.
@@ -45,6 +45,8 @@ export async function GET(req:NextRequest,{params}:{params:{id:string}}){
    mobile:q.mobile||p.mobile||'',
    location:q.location||p.location||'',
    eventDate:q.event_date||p.eventDate||'',
+   quotationDate:dateText(q.created_at),
+   validity:p.validity||'30 Days',
    days:q.days||p.days||'',
    salesPerson:q.sales_person||p.salesPerson||'',
    salesPersonMobile:q.sales_person_mobile||p.salesPersonMobile||'',
