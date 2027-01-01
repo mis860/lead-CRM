@@ -56,20 +56,31 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
     if (qtyRaw !== '') { qtyNum = parseFloat(qtyRaw); if (isNaN(qtyNum) || !isFinite(qtyNum) || qtyNum < 0) return { success: false, code: 'VALIDATION_ERROR', message: 'Item #' + (i + 1) + ': Qty must be a non-negative number.' }; }
     const hasSize = sizeNum !== null && sizeNum > 0;
     const hasQty = qtyNum !== null && qtyNum > 0;
-    const rateUnit = String(it.rateUnit || 'Per Sq. Ft.');
+    const rateUnit = String(it.rateUnit || 'Per Sq. Ft.').trim();
     if (!['Per Sq. Ft.', 'Per Day', 'Per Month', 'Per Event'].includes(rateUnit)) return { success: false, code: 'VALIDATION_ERROR', message: 'Item #' + (i + 1) + ': Invalid rate unit.' };
     if (rateUnit === 'Per Sq. Ft.' && !hasSize) return { success: false, code: 'VALIDATION_ERROR', message: 'Item #' + (i + 1) + ': Size is required for Per Sq. Ft. rate.' };
-    if (rateUnit !== 'Per Sq. Ft.' && !hasQty) return { success: false, code: 'VALIDATION_ERROR', message: 'Item #' + (i + 1) + ': Qty / duration is required for this rate unit.' };
-    let amount: number;
-    if (rateUnit === 'Per Sq. Ft.') amount = sizeNum! * rateNum;
-    else amount = qtyNum! * rateNum;
-    amount = Math.round(amount * 100) / 100;
+    if (rateUnit !== 'Per Sq. Ft.' && !hasQty) return { success: false, code: 'VALIDATION_ERROR', message: 'Item #' + (i + 1) + ': Qty is required for this rate unit.' };
+
+    // Unit-based pricing: Sq.Ft. = Area x Qty x Rate; Day/Month/Event =
+    // Qty x Rate, with rental duration applied only to Day/Month units.
+    const durationText = String(p.rentalDuration || p.days || '').trim();
+    const durationMatch = durationText.match(/(\\d+(?:\\.\\d+)?)/);
+    const durationCount = durationMatch ? Number(durationMatch[1]) : 1;
+    const isDayDuration = /day/i.test(durationText);
+    const isMonthDuration = /month/i.test(durationText);
+    let baseAmount = rateUnit === 'Per Sq. Ft.'
+      ? sizeNum! * (hasQty ? qtyNum! : 1) * rateNum
+      : qtyNum! * rateNum;
+    let durationMultiplier = 1;
+    if (rateUnit === 'Per Day' && isDayDuration) durationMultiplier = durationCount;
+    if ((rateUnit === 'Per Month' || rateUnit === 'Per Sq. Ft.') && isMonthDuration) durationMultiplier = durationCount;
+    const amount = Math.round(baseAmount * durationMultiplier * 100) / 100;
     total += amount;
-    items.push({ sno: i + 1, particulars, size: sizeRaw, qty: qtyRaw, rate: rateNum, rateUnit, amount });
+    items.push({ sno: i + 1, particulars, size: sizeRaw, qty: qtyRaw, rate: rateNum, rateUnit, baseAmount: Math.round(baseAmount * 100) / 100, durationMultiplier, amount });
   }
   total = Math.round(total * 100) / 100;
   let gstPercent = parseFloat(p.gstPercent);
-  if (isNaN(gstPercent) || gstPercent < 0) gstPercent = 18;
+  if (isNaN(gstPercent) || !Number.isFinite(gstPercent) || gstPercent < 0) gstPercent = 18;
   const gstAmount = Math.round(total * gstPercent) / 100;
   const grandTotal = Math.round((total + gstAmount) * 100) / 100;
 
