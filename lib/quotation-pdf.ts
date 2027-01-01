@@ -135,8 +135,8 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     center(it.qty || '-', (xs[3] + xs[4]) / 2, top, 6.4, font, C.ink);
     right(money(it.rate), xs[5] - 6, top, 6.2, font, C.ink);
     center(it.rateUnit || 'Per Sq. Ft.', (xs[5] + xs[6]) / 2, top, 5.8, font, C.ink);
-    const shown = (it.baseAmount !== undefined && /^(Per Day|Per Month)$/i.test(String(it.rateUnit || ''))) ? it.baseAmount : it.amount;
-    right(money(shown), xs[7] - 7, top, 6.3, bold, C.ink);
+    // Always show the duration-adjusted item value in the Amount column.
+    right(money(it.amount), xs[7] - 7, top, 6.3, bold, C.ink);
     cursor += rowH;
   });
   if (!list.length) {
@@ -167,7 +167,7 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
   const summaryRows: [string, string, boolean][] = [
     [monthly ? 'MONTHLY SUBTOTAL' : daily ? 'DAILY SUBTOTAL' : 'SUBTOTAL', money(baseSubtotal), false],
     ['RENTAL DURATION', duration, false],
-    [(monthly || daily) ? 'TOTAL RENTAL VALUE' : 'SUBTOTAL', money(total), false],
+    ['TOTAL RENTAL VALUE', money(total), false],
     ['GST (' + gstPercent + '%)', money(gstAmount), false],
     ['GRAND TOTAL (INCLUDING GST)', money(grandTotal), true]
   ];
