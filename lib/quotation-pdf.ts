@@ -14,7 +14,7 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     white: rgb(1, 1, 1), soft: rgb(0.975, 0.978, 0.99)
   };
   const page = doc.addPage([W, H]);
-  const safe = (v: any) => String(v ?? '').replace(/[^\\x20-\\x7E\\xA0-\\xFF]/g, '?');
+  const safe = (v: any) => String(v ?? '').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
   const money = (v: any) => {
     const n = Number(v);
     return Number.isFinite(n) ? 'Rs. ' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : safe(v);
@@ -40,9 +40,9 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
   };
   const wrap = (value: any, maxW: number, size: number, f = font): string[] => {
     const lines: string[] = [];
-    for (const para of safe(value).split(/\\r?\\n/)) {
+    for (const para of safe(value).split(/\r?\n/)) {
       let line = '';
-      for (const word of para.split(/\\s+/).filter(Boolean)) {
+      for (const word of para.split(/\s+/).filter(Boolean)) {
         const next = line ? line + ' ' + word : word;
         if (f.widthOfTextAtSize(next, size) <= maxW) line = next;
         else { if (line) lines.push(line); line = word; }
@@ -54,7 +54,7 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
 
   // Brand masthead: reuse the supplied Panache header artwork where configured.
   let header: any = null;
-  if (/^https?:\\/\\//i.test(ENV.QUOTATION_HEADER_URL || '')) {
+  if (String(ENV.QUOTATION_HEADER_URL || '').startsWith('https://') || String(ENV.QUOTATION_HEADER_URL || '').startsWith('http://')) {
     try {
       const response = await fetch(ENV.QUOTATION_HEADER_URL);
       if (response.ok) {
@@ -191,7 +191,7 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     'Extreme or unforeseen weather conditions may affect work. Necessary safety precautions will be taken to the extent reasonably practicable; responsibilities and liabilities will be subject to the agreed contract and applicable law.'
   ];
   const termsText = String(p.termsConditions || '').trim();
-  const terms = termsText ? termsText.split(/\\r?\\n/).map((v: string) => v.replace(/^\\s*\\d+[.)]\\s*/, '').trim()).filter(Boolean) : defaultTerms;
+  const terms = termsText ? termsText.split(/\r?\n/).map((v: string) => v.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean) : defaultTerms;
   let termY = termsTop + 22;
   const termsSize = 6.4;
   const availableTermsBottom = 760;
