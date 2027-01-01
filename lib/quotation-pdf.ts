@@ -16,16 +16,24 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     return Number.isFinite(n) ? n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : safe(v);
   };
   let page = doc.addPage([W, H]);
-  const Y = (top: number) => H - top;
-  const tw = (t: any, f: any, s: number) => f.widthOfTextAtSize(safe(t), s);
-  const txt = (t: any, x: number, top: number, s = 7, f = font, c = DARK) =>
-    page.drawText(safe(t), { x, y: Y(top) - s * 0.35, size: s, font: f, color: c });
-  const right = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => txt(t, x - tw(t, f, s), top, s, f, c);
-  const center = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => txt(t, x - tw(t, f, s) / 2, top, s, f, c);
+  // Sanitize every coordinate before passing it to pdf-lib. Historical rows can
+  // contain null/invalid numeric values; a single NaN must not abort PDF creation.
+  const finite = (v: any, fallback = 0) => Number.isFinite(Number(v)) ? Number(v) : fallback;
+  const Y = (top: number) => H - finite(top, 0);
+  const tw = (t: any, f: any, s: number) => {
+    const width = f.widthOfTextAtSize(safe(t), finite(s, 7));
+    return Number.isFinite(width) ? width : 0;
+  };
+  const txt = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => {
+    const size = Math.max(1, finite(s, 7));
+    page.drawText(safe(t), { x: finite(x, L), y: Y(top) - size * 0.35, size, font: f, color: c });
+  };
+  const right = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => txt(t, finite(x, R) - tw(t, f, s), top, s, f, c);
+  const center = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => txt(t, finite(x, W / 2) - tw(t, f, s) / 2, top, s, f, c);
   const rect = (x: number, top: number, w: number, h: number, color: any, border = BORDER) =>
-    page.drawRectangle({ x, y: Y(top) - h, width: w, height: h, color, borderColor: border, borderWidth: 0.45 });
+    page.drawRectangle({ x: finite(x, L), y: Y(top) - Math.max(0, finite(h, 0)), width: Math.max(0, finite(w, 0)), height: Math.max(0, finite(h, 0)), color, borderColor: border, borderWidth: 0.45 });
   const line = (x1: number, x2: number, top: number, color = BORDER, width = 0.45) =>
-    page.drawLine({ start: { x: x1, y: Y(top) }, end: { x: x2, y: Y(top) }, color, thickness: width });
+    page.drawLine({ start: { x: finite(x1, L), y: Y(top) }, end: { x: finite(x2, R), y: Y(top) }, color, thickness: Math.max(0.1, finite(width, 0.45)) });
   const wrap = (value: any, maxW: number, size = 6.5, f = font): string[] => {
     const result: string[] = [];
     for (const para of safe(value).split(/\r?\n/)) {
