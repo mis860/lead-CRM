@@ -131,7 +131,8 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     center(it.qty || '-', (xs[3] + xs[4]) / 2, mid, 6.2, font, DARK);
     right(inr(it.rate), xs[5] - 9, mid, 6.2, font, DARK);
     center(it.rateUnit || 'Per Sq. Ft.', (xs[5] + xs[6]) / 2, mid, 5.8, font, DARK);
-    right(inr(it.amount), R - 9, mid, 6.2, bold, DARK);
+    const displayedItemAmount = (it.baseAmount !== undefined && /^(Per Day|Per Month)$/.test(String(it.rateUnit || ''))) ? it.baseAmount : it.amount;
+    right(inr(displayedItemAmount), R - 9, mid, 6.2, bold, DARK);
     y += rowH;
   }
   if (items.length > maxRows) {
