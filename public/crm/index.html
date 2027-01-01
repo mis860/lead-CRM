@@ -3548,30 +3548,32 @@
     rows.forEach(function(r, i) { r.querySelector('.col-sno').textContent = (i + 1); });
   }
 
-  // ===== [UPDATED] Centralized per-row calculation =====
-  // Amount = Size×Qty×Rate (both) | Size×Rate (size only) | Qty×Rate (qty only)
-  // Rate is compulsory; Size and Qty are each individually optional.
-  function _calcQuotationItemAmount_(row) {
-    var sizeStr = (row.querySelector('.q-item-size').value || '').toString().trim();
-    var qtyStr  = (row.querySelector('.q-item-qty').value  || '').toString().trim();
-    var rateStr = (row.querySelector('.q-item-rate').value || '').toString().trim();
-
-    var sizeNum = sizeStr === '' ? null : parseFloat(sizeStr);
-    var qtyNum  = qtyStr  === '' ? null : parseFloat(qtyStr);
-    var rateNum = rateStr === '' ? null : parseFloat(rateStr);
-
-    var hasSize = (sizeNum !== null && isFinite(sizeNum) && sizeNum > 0);
-    var hasQty  = (qtyNum  !== null && isFinite(qtyNum)  && qtyNum  > 0);
-    var hasRate = (rateNum !== null && isFinite(rateNum) && rateNum > 0);
+  // Single unit-aware calculator shared by row totals, preview and submission.
+  function _calcQuotationItemAmount_(row, rentalDuration) {
+    var sizeNum = parseFloat(row.querySelector('.q-item-size').value);
+    var qtyNum = parseFloat(row.querySelector('.q-item-qty').value);
+    var rateNum = parseFloat(row.querySelector('.q-item-rate').value);
+    var hasSize = isFinite(sizeNum) && sizeNum > 0;
+    var hasQty = isFinite(qtyNum) && qtyNum > 0;
+    var hasRate = isFinite(rateNum) && rateNum > 0;
     var unit = row.querySelector('.q-item-unit').value;
-
-    var amount = 0;
-    var valid = false;
-    if (hasRate && unit === 'Per Sq. Ft.' && hasSize) { amount = sizeNum * rateNum; valid = true; }
-    else if (hasRate && unit !== 'Per Sq. Ft.' && hasQty) { amount = qtyNum * rateNum; valid = true; }
-    else if (hasRate && hasSize && hasQty) { amount = sizeNum * qtyNum * rateNum; valid = true; }
-    amount = Math.round(amount * 100) / 100;
-    return { amount: amount, valid: valid, hasSize: hasSize, hasQty: hasQty, hasRate: hasRate };
+    var durationText = String(rentalDuration || document.getElementById('qRentalDuration').value || document.getElementById('qDays').value || '');
+    var match = durationText.match(/(\\d+(?:\\.\\d+)?)/);
+    var count = match ? Number(match[1]) : 1;
+    var isMonth = /month/i.test(durationText), isDay = /day/i.test(durationText);
+    var base = 0, multiplier = 1, valid = false;
+    if (hasRate && unit === 'Per Sq. Ft.' && hasSize) {
+      base = sizeNum * (hasQty ? qtyNum : 1); multiplier = isMonth ? count : 1; valid = true;
+    } else if (hasRate && unit === 'Per Day' && hasQty) {
+      base = qtyNum; multiplier = isDay ? count : 1; valid = true;
+    } else if (hasRate && unit === 'Per Month' && hasQty) {
+      base = qtyNum; multiplier = isMonth ? count : 1; valid = true;
+    } else if (hasRate && unit === 'Per Event' && hasQty) {
+      base = qtyNum; multiplier = 1; valid = true;
+    }
+    var baseAmount = Math.round(base * (hasRate ? rateNum : 0) * 100) / 100;
+    var amount = Math.round(baseAmount * multiplier * 100) / 100;
+    return { amount: amount, baseAmount: baseAmount, valid: valid, multiplier: multiplier, unit: unit };
   }
 
   function recalcQuotationTotals() {
@@ -3583,9 +3585,9 @@
       if (res.valid) total += res.amount;
     });
     var gstPercent = parseFloat(document.getElementById('qGstPercent').value);
-    if (isNaN(gstPercent) || gstPercent < 0) gstPercent = 0;
-    var gstAmount = total * gstPercent / 100;
-    var grandTotal = total + gstAmount;
+    if (!isFinite(gstPercent) || gstPercent < 0) gstPercent = 18;
+    var gstAmount = Math.round(total * gstPercent) / 100;
+    var grandTotal = Math.round((total + gstAmount) * 100) / 100;
     document.getElementById('qTotalDisplay').textContent = total.toFixed(2);
     document.getElementById('qGstAmountDisplay').textContent = gstAmount.toFixed(2);
     document.getElementById('qGrandTotalDisplay').textContent = grandTotal.toFixed(2);
@@ -3667,43 +3669,23 @@
   function collectQuotationPayload() {
     var items = [];
     var rows = document.querySelectorAll('#qItemsBody tr');
+    var rentalDuration = document.getElementById('qRentalDuration').value.trim();
     rows.forEach(function(r, i) {
-      var p = r.querySelector('.q-item-particulars').value.trim();
-      var sizeStr = (r.querySelector('.q-item-size').value || '').toString().trim();
-      var qtyStr  = (r.querySelector('.q-item-qty').value  || '').toString().trim();
-      var rateStr = (r.querySelector('.q-item-rate').value || '').toString().trim();
-
-      var isUsed = !!(p || sizeStr || qtyStr || rateStr);
-      if (!isUsed) return;
-
-      var sizeNum = sizeStr === '' ? null : parseFloat(sizeStr);
-      var qtyNum  = qtyStr  === '' ? null : parseFloat(qtyStr);
-      var rateNum = rateStr === '' ? null : parseFloat(rateStr);
-
-      var hasSize = (sizeNum !== null && isFinite(sizeNum) && sizeNum > 0);
-      var hasQty  = (qtyNum  !== null && isFinite(qtyNum)  && qtyNum  > 0);
-      var hasRate = (rateNum !== null && isFinite(rateNum) && rateNum > 0);
-
-      var amount = 0;
-      if (hasRate && hasSize && hasQty)      amount = sizeNum * qtyNum * rateNum;
-      else if (hasRate && hasSize)           amount = sizeNum * rateNum;
-      else if (hasRate && hasQty)            amount = qtyNum  * rateNum;
-      amount = Math.round(amount * 100) / 100;
-
+      var particulars = r.querySelector('.q-item-particulars').value.trim();
+      var sizeStr = r.querySelector('.q-item-size').value.trim();
+      var qtyStr = r.querySelector('.q-item-qty').value.trim();
+      var rateStr = r.querySelector('.q-item-rate').value.trim();
+      if (!(particulars || sizeStr || qtyStr || rateStr)) return;
+      var calc = _calcQuotationItemAmount_(r, rentalDuration);
       items.push({
-        sno: i + 1,
-        particulars: p,
-        size: sizeStr,
-        qty:  qtyStr,
-        rate: (hasRate ? rateNum : rateStr),
+        sno: i + 1, particulars: particulars, size: sizeStr, qty: qtyStr,
+        rate: rateStr === '' ? '' : Number(rateStr),
         rateUnit: r.querySelector('.q-item-unit').value,
-        amount: amount
+        amount: calc.amount, baseAmount: calc.baseAmount, durationMultiplier: calc.multiplier
       });
     });
-
     var gstPercent = parseFloat(document.getElementById('qGstPercent').value);
-    if (isNaN(gstPercent) || gstPercent < 0) gstPercent = 18;
-
+    if (!isFinite(gstPercent) || gstPercent < 0) gstPercent = 18;
     return {
       leadId: document.getElementById('qLeadId').value.trim(),
       customerName: document.getElementById('qCustomerName').value.trim(),
@@ -3715,105 +3697,71 @@
       salesPerson: document.getElementById('qSalesPerson').value.trim(),
       salesPersonMobile: document.getElementById('qSalesPersonMobile').value.trim(),
       workDuration: document.getElementById('qWorkDuration').value === 'Custom Duration' ? document.getElementById('qCustomDuration').value.trim() : document.getElementById('qWorkDuration').value,
-      rentalDuration: document.getElementById('qRentalDuration').value.trim(),
+      rentalDuration: rentalDuration,
       termsConditions: document.getElementById('qTermsConditions').value.trim(),
       remarks: document.getElementById('qRemarks').value.trim(),
       clientRequirement: document.getElementById('qClientRequirement').value.trim(),
       detailRequirements: document.getElementById('qDetailRequirements').value.trim(),
-      items: items,
-      gstPercent: gstPercent
+      items: items, gstPercent: gstPercent
     };
   }
 
   function previewQuotation() {
     var missing = validateQuotationForm();
-    if (missing.length) {
-      toast('Please fix: ' + missing.slice(0, 3).join(', ') + (missing.length > 3 ? '…' : ''), 'error');
-      return;
-    }
+    if (missing.length) { toast('Please fix: ' + missing.slice(0, 3).join(', '), 'error'); return; }
     var p = collectQuotationPayload();
-    var total = 0;
-    p.items.forEach(function(it){
-      var sizeNum = (it.size === '' || it.size === null || it.size === undefined) ? null : Number(it.size);
-      var qtyNum  = (it.qty  === '' || it.qty  === null || it.qty  === undefined) ? null : Number(it.qty);
-      var rateNum = Number(it.rate);
-      var hasSize = (sizeNum !== null && isFinite(sizeNum) && sizeNum > 0);
-      var hasQty  = (qtyNum  !== null && isFinite(qtyNum)  && qtyNum  > 0);
-      var hasRate = isFinite(rateNum) && rateNum > 0;
-      var amount = 0;
-      if (hasRate && hasSize && hasQty)      amount = sizeNum * qtyNum * rateNum;
-      else if (hasRate && hasSize)           amount = sizeNum * rateNum;
-      else if (hasRate && hasQty)            amount = qtyNum  * rateNum;
-      amount = Math.round(amount * 100) / 100;
-      it._previewAmount = amount;
-      total += amount;
+    var total = p.items.reduce(function(sum, it) { return sum + Number(it.amount || 0); }, 0);
+    var baseSubtotal = p.items.reduce(function(sum, it) { return sum + Number(it.baseAmount || 0); }, 0);
+    var gstAmount = Math.round(total * p.gstPercent) / 100;
+    var grandTotal = Math.round((total + gstAmount) * 100) / 100;
+    function fmt(n) { return Number(n || 0).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+    var lines = ['Customer Name :- ' + p.customerName, 'Date :- ' + p.eventDate,
+      'Contact Person :- ' + p.contactPerson, 'Mobile No. :- ' + p.mobile,
+      'Location: ' + p.location, 'Rental Duration: ' + (p.rentalDuration || p.days), '',
+      'S.NO | PARTICULARS | SIZE | QTY | RATE | UNIT | AMOUNT'];
+    p.items.forEach(function(it, i) {
+      lines.push((i+1) + ' | ' + it.particulars + ' | ' + (it.size || '-') + ' | ' + (it.qty || '-') + ' | ' + fmt(it.rate) + ' | ' + it.rateUnit + ' | ' + fmt(it.amount));
     });
-    var gstAmount = total * p.gstPercent / 100;
-    var grandTotal = total + gstAmount;
-    function fmt(n) {
-      var num = Number(n);
-      if (isNaN(num)) return String(n);
-      return num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-    var lines = [];
-    lines.push('Customer Name :- ' + p.customerName);
-    lines.push('Date :- ' + p.eventDate);
-    lines.push('Contact Person :- ' + p.contactPerson);
-    lines.push('Mobile No. :- ' + p.mobile);
-    lines.push('Location: ' + p.location);
-    lines.push('Days: ' + p.days);
-    lines.push('Work Duration: ' + (p.workDuration || '—'));
-    if (p.remarks) { lines.push(''); lines.push('REMARKS:'); lines.push(p.remarks); }
-    lines.push('');
-    lines.push('ITEMS (matches the 6-column PDF):');
-    lines.push('S.NO | PARTICULARS | SIZE(Sqft) | QTY | RATE | AMOUNT');
-    lines.push('-------------------------------------------------------------');
-    p.items.forEach(function(it, i){
-      lines.push((i + 1) + ' | ' + it.particulars + ' | ' +
-        (it.size ? it.size : '-') + ' | ' +
-        (it.qty  ? it.qty  : '-') + ' | ' +
-        fmt(it.rate) + ' | ' + fmt(it._previewAmount));
-    });
-    lines.push('');
-    lines.push('TOTAL: ' + fmt(total));
-    lines.push('GST (' + p.gstPercent + '%): ' + fmt(gstAmount));
-    lines.push('GRAND TOTAL: ' + fmt(grandTotal));
-    lines.push('');
-    lines.push('Sales Person: ' + p.salesPerson + ' (Sr. BDM) | Mobile: ' + p.salesPersonMobile);
-    document.getElementById('qPreviewContent').textContent = lines.join('\n');
+    lines.push('', 'SUBTOTAL: ' + fmt(baseSubtotal), 'TOTAL RENTAL VALUE: ' + fmt(total),
+      'GST (' + p.gstPercent + '%): ' + fmt(gstAmount), 'GRAND TOTAL: ' + fmt(grandTotal));
+    if (p.remarks) lines.push('', 'REMARKS:', p.remarks);
+    lines.push('', 'Sales Person: ' + p.salesPerson + ' | Mobile: ' + p.salesPersonMobile);
+    document.getElementById('qPreviewContent').textContent = lines.join('\\n');
     document.getElementById('qPreviewBox').style.display = 'block';
   }
 
   function generateQuotationPDF() {
     var missing = validateQuotationForm();
-    if (missing.length) { toast('Missing: ' + missing.slice(0, 3).join(', ') + (missing.length > 3 ? '…' : ''), 'error'); return; }
+    if (missing.length) { toast('Missing: ' + missing.slice(0, 3).join(', '), 'error'); return; }
     var p = collectQuotationPayload();
     var btn = document.getElementById('qGenerateBtn');
     var originalText = btn.innerHTML;
     btn.disabled = true; btn.innerHTML = '⏳ Generating…';
-    google.script.run
-      .withSuccessHandler(function(res) {
-        btn.disabled = false; btn.innerHTML = originalText;
-        if (!res.success) {
-          if (isSessionExpiredError(res)) { handleSessionExpired(); return; }
-          toast(res.message || 'Quotation generation failed.', 'error');
-          return;
-        }
-        toast('Quotation generated successfully!', 'success');
-        window.__activeQuotationId = res.quotationId;
-        window.__activeQuotationUrl = res.quotationUrl || res.pdfUrl;
-        document.getElementById('qShareActions').style.display = 'block';
-        document.getElementById('qShareStatus').textContent = 'Quotation saved. Preview or share the latest PDF below.';
-        window.open(window.__activeQuotationUrl, '_blank', 'noopener');
-        STATE.pendingFollowUpPayload = null;
-        navigate(STATE.page, true);
-      })
-      .withFailureHandler(function(err) {
-        btn.disabled = false; btn.innerHTML = originalText;
-        if (isNetworkError(err)) toast('Network error while generating quotation.', 'error');
-        else { toast('Server error: ' + (err && err.message ? err.message : 'unknown'), 'error'); console.error('generateQuotation error:', err); }
-      })
-      .generateQuotation(STATE.token, p);
+    fetch('/api/rpc', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fn: 'generateQuotation', args: [STATE.token, p] })
+    }).then(function(response) {
+      return response.json().then(function(data) { if (!response.ok && !data) throw new Error('Quotation request failed'); return data; });
+    }).then(function(res) {
+      btn.disabled = false; btn.innerHTML = originalText;
+      if (!res || !res.success) {
+        if (res && isSessionExpiredError(res)) { handleSessionExpired(); return; }
+        toast((res && res.message) || 'Quotation generation failed.', 'error'); return;
+      }
+      toast('Quotation generated successfully!', 'success');
+      window.__activeQuotationId = res.quotationId;
+      window.__activeQuotationUrl = res.quotationUrl || res.pdfUrl;
+      document.getElementById('qShareActions').style.display = 'block';
+      document.getElementById('qShareStatus').textContent = 'Quotation saved. Preview or share the latest PDF below.';
+      window.open(res.pdfViewUrl || window.__activeQuotationUrl, '_blank', 'noopener');
+      STATE.pendingFollowUpPayload = null;
+      navigate(STATE.page, true);
+    }).catch(function(err) {
+      btn.disabled = false; btn.innerHTML = originalText;
+      toast('Server error: ' + (err && err.message ? err.message : 'unknown'), 'error');
+      console.error('generateQuotation RPC error:', err);
+    });
   }
 
   var quotationShareDraft = null;
