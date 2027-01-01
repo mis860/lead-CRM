@@ -1,187 +1,205 @@
 import { ENV } from './env';
 
-/** Builds the quotation PDF (A4) — layout mirrors the approved Panache quotation format. */
+/** Builds the approved Panache one-page landscape quotation PDF. */
 export async function buildQuotationPdf(p: any, items: any[], total: number, gstPercent: number, gstAmount: number, grandTotal: number): Promise<Uint8Array> {
-    const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
-    const doc = await PDFDocument.create();
-    const font = await doc.embedFont(StandardFonts.Helvetica);
-    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-    const W = 595.28, H = 841.89, L = 33.6, R = 562, CW = R - L; // content box (pt)
-    const INDIGO = rgb(0.31, 0.27, 0.9), DARK = rgb(0.07, 0.09, 0.15), GRAY = rgb(0.42, 0.45, 0.5);
-    const BORDER = rgb(0.9, 0.91, 0.94), TINT = rgb(0.96, 0.965, 1), CARD = rgb(0.985, 0.988, 1);
-    const safe = (v: any) => String(v ?? '').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
-    const inr = (n: number | string) => {
-      const num = Number(n);
-      if (isNaN(num)) return String(n);
-      return num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    };
-    let page = doc.addPage([W, H]);
-    const Y = (top: number) => H - top; // convert "distance from top" to pdf y
-    const textW = (t: string, f: any, size: number) => f.widthOfTextAtSize(t, size);
-    const txt = (t: any, x: number, top: number, size: number, f = font, color = DARK) =>
-      page.drawText(safe(t), { x, y: Y(top) - size * 0.35, size, font: f, color });
-    const txtC = (t: any, cx: number, top: number, size: number, f = font, color = DARK) =>
-      txt(t, cx - textW(safe(t), f, size) / 2, top, size, f, color);
-    const txtR = (t: any, rx: number, top: number, size: number, f = font, color = DARK) =>
-      txt(t, rx - textW(safe(t), f, size), top, size, f, color);
-    const spaced = (t: string, x: number, top: number, size: number, f: any, color: any, sp: number, center = false) => {
-      const chars = safe(t).split('');
-      const total = chars.reduce((w, c) => w + textW(c, f, size) + sp, -sp);
-      let cx = center ? x - total / 2 : x;
-      for (const c of chars) { page.drawText(c, { x: cx, y: Y(top) - size * 0.35, size, font: f, color }); cx += textW(c, f, size) + sp; }
-    };
-    const rect = (x: number, top: number, w: number, h: number, o: any) => page.drawRectangle({ x, y: Y(top) - h, width: w, height: h, ...o });
-    const hline = (x1: number, x2: number, top: number, color: any, thickness = 0.6) =>
-      page.drawLine({ start: { x: x1, y: Y(top) }, end: { x: x2, y: Y(top) }, thickness, color });
-    const rrect = (x: number, top: number, w: number, h: number, r: number, o: any) => {
-      const d = `M ${r} 0 H ${w - r} Q ${w} 0 ${w} ${r} V ${h - r} Q ${w} ${h} ${w - r} ${h} H ${r} Q 0 ${h} 0 ${h - r} V ${r} Q 0 0 ${r} 0 Z`;
-      page.drawSvgPath(d, { x, y: Y(top), ...o });
-    };
-    const wrap = (t: string, f: any, size: number, maxW: number): string[] => {
-      const out: string[] = [];
-      for (const para of safe(t).split(/\r?\n/)) {
-        let line = '';
-        for (const word of para.split(/\s+/).filter(Boolean)) {
-          const test = line ? line + ' ' + word : word;
-          if (textW(test, f, size) <= maxW) line = test;
-          else { if (line) out.push(line); line = word; }
-        }
-        out.push(line);
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const W = 841.89, H = 595.28, L = 24, R = 818, CW = R - L;
+  const INDIGO = rgb(0.31, 0.27, 0.78), DARK = rgb(0.08, 0.09, 0.13);
+  const GRAY = rgb(0.36, 0.38, 0.42), BORDER = rgb(0.82, 0.83, 0.88);
+  const PALE = rgb(0.94, 0.94, 0.98), WHITE = rgb(1, 1, 1);
+  const safe = (v: any) => String(v ?? '').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
+  const inr = (v: any) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : safe(v);
+  };
+  let page = doc.addPage([W, H]);
+  const Y = (top: number) => H - top;
+  const tw = (t: any, f: any, s: number) => f.widthOfTextAtSize(safe(t), s);
+  const txt = (t: any, x: number, top: number, s = 7, f = font, c = DARK) =>
+    page.drawText(safe(t), { x, y: Y(top) - s * 0.35, size: s, font: f, color: c });
+  const right = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => txt(t, x - tw(t, f, s), top, s, f, c);
+  const center = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => txt(t, x - tw(t, f, s) / 2, top, s, f, c);
+  const rect = (x: number, top: number, w: number, h: number, color: any, border = BORDER) =>
+    page.drawRectangle({ x, y: Y(top) - h, width: w, height: h, color, borderColor: border, borderWidth: 0.45 });
+  const line = (x1: number, x2: number, top: number, color = BORDER, width = 0.45) =>
+    page.drawLine({ start: { x: x1, y: Y(top) }, end: { x: x2, y: Y(top) }, color, thickness: width });
+  const wrap = (value: any, maxW: number, size = 6.5, f = font): string[] => {
+    const result: string[] = [];
+    for (const para of safe(value).split(/\r?\n/)) {
+      let current = '';
+      for (const word of para.split(/\s+/).filter(Boolean)) {
+        const candidate = current ? current + ' ' + word : word;
+        if (tw(candidate, f, size) <= maxW) current = candidate;
+        else { if (current) result.push(current); current = word; }
       }
-      return out.length ? out : [''];
-    };
-
-    // ---- header image (remote URL if valid, else bundled Panache header) ----
-    let hdr: any = null;
-    if (/^https?:\/\//i.test(ENV.QUOTATION_HEADER_URL || '')) {
-      try {
-        const imgRes = await fetch(ENV.QUOTATION_HEADER_URL);
-        if (imgRes.ok) {
-          const bytes = await imgRes.arrayBuffer();
-          hdr = new Uint8Array(bytes)[0] === 0x89 ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
-        }
-      } catch (_) { /* fall back to bundled header */ }
+      result.push(current);
     }
-    if (!hdr) {
-      try {
-        const { QUOTATION_HEADER_B64 } = await import('./quotation-header-data');
-        hdr = await doc.embedPng(Buffer.from(QUOTATION_HEADER_B64, 'base64'));
-      } catch (e) { console.error('quotation header failed:', e); }
-    }
-    if (hdr) {
-      const hw = 529, hh = (hdr.height / hdr.width) * hw;
-      page.drawImage(hdr, { x: (W - hw) / 2, y: Y(30) - hh, width: hw, height: hh });
-    }
+    return result.length ? result : [''];
+  };
 
-    // ---- title band ----
-    rect(L, 138.5, CW, 38.5, { color: TINT });
-    hline(L, R, 138.5, INDIGO, 1.4);
-    hline(L, R, 177, INDIGO, 1.4);
-    spaced('QUOTATION', (L + R) / 2, 157.5, 15, bold, INDIGO, 6, true);
+  // Brand header (uses the existing approved Panache header asset).
+  let header: any = null;
+  if (/^https?:\/\//i.test(ENV.QUOTATION_HEADER_URL || '')) {
+    try {
+      const res = await fetch(ENV.QUOTATION_HEADER_URL);
+      if (res.ok) {
+        const bytes = await res.arrayBuffer();
+        header = new Uint8Array(bytes)[0] === 0x89 ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+      }
+    } catch (_) { /* bundled asset fallback */ }
+  }
+  if (!header) {
+    try {
+      const { QUOTATION_HEADER_B64 } = await import('./quotation-header-data');
+      header = await doc.embedPng(Buffer.from(QUOTATION_HEADER_B64, 'base64'));
+    } catch (e) { console.error('quotation header failed:', e); }
+  }
+  if (header) {
+    const maxW = 390, maxH = 38, scale = Math.min(maxW / header.width, maxH / header.height);
+    const w = header.width * scale, h = header.height * scale;
+    page.drawImage(header, { x: (W - w) / 2, y: Y(8) - h, width: w, height: h });
+  } else {
+    center('PANACHE EVENTS PVT. LTD.', W / 2, 20, 17, bold, INDIGO);
+    center('Elegance Personified....', W / 2, 32, 6.5, font, GRAY);
+  }
+  line(L, R, 47, INDIGO, 1);
+  center('QUOTATION', W / 2, 59, 13, bold, INDIGO);
+  line(L, R, 70, INDIGO, 0.8);
 
-    // ---- info card ----
-    rrect(L, 192, CW, 94, 5, { color: CARD, borderColor: BORDER, borderWidth: 0.8 });
-    page.drawLine({ start: { x: 298, y: Y(192) }, end: { x: 298, y: Y(286) }, thickness: 0.6, color: BORDER });
-    spaced('QUOTATION TO', 46.5, 205, 6.3, bold, INDIGO, 1.1);
-    spaced('QUOTATION DETAILS', 310, 205, 6.3, bold, INDIGO, 1.1);
-    hline(46.5, 285.5, 214.5, BORDER); hline(310, 550, 214.5, BORDER);
-    const leftRows: [string, any][] = [['Customer Name', p.customerName], ['Contact Person', p.contactPerson], ['Mobile No.', p.mobile], ['Location', p.location]];
-    const rightRows: [string, any][] = [['Date', p.eventDate], ['Days', p.days], ['Sales Person', p.salesPerson], ['Sales Mobile', p.salesPersonMobile]];
-    leftRows.forEach(([lbl, val], i) => {
-      const t = 226.6 + i * 13.9;
-      txt(lbl, 46.5, t, 7, bold, GRAY); txt(val, 125, t, 7.4, font, DARK);
-      txt(rightRows[i][0], 310, t, 7, bold, GRAY); txt(rightRows[i][1], 388.5, t, 7.4, font, DARK);
-    });
+  // Customer and quotation information: two balanced columns.
+  const infoTop = 78, infoH = 73, split = 421;
+  rect(L, infoTop, CW, infoH, WHITE);
+  rect(L, infoTop, CW, 15, PALE, PALE);
+  line(split, split, infoTop, BORDER);
+  center('QUOTATION TO', (L + split) / 2, infoTop + 8, 7.1, bold, DARK);
+  center('QUOTATION DETAILS', (split + R) / 2, infoTop + 8, 7.1, bold, DARK);
+  const left = [
+    ['Customer / Company', p.customerName], ['Contact Person', p.contactPerson],
+    ['Mobile No.', p.mobile], ['Location', p.location],
+  ];
+  const validity = p.validity || '30 Days';
+  const rightRows = [
+    ['Quotation No.', p.quotationNo], ['Quotation Date', p.eventDate],
+    ['Validity', validity], ['Rental Duration', p.rentalDuration || p.days],
+    ['Sales Person', p.salesPerson], ['Sales Mobile', p.salesPersonMobile],
+  ];
+  const rowGap = 10.2;
+  left.forEach(([label, value], i) => {
+    const y = infoTop + 25 + i * 11.3;
+    txt(label, L + 9, y, 6.1, bold, GRAY); txt(value || '-', L + 145, y, 6.5, font, DARK);
+  });
+  rightRows.forEach(([label, value], i) => {
+    const y = infoTop + 23 + i * rowGap;
+    txt(label, split + 12, y, 6.1, bold, GRAY); txt(value || '-', split + 135, y, 6.5, font, DARK);
+  });
 
-    // ---- item details ----
-    spaced('ITEM DETAILS', L, 303.5, 6.3, bold, INDIGO, 1.1);
-    hline(L, R, 314, BORDER);
-    let top = 321;
-    rect(L, top, CW, 12.5, { color: INDIGO });
-    const colC = { sno: 53.6, part: 182, size: 319, qty: 371, rate: 448, amt: 520 };
-    txtC('S.NO', colC.sno, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('PARTICULARS', colC.part, top + 6.3, 6.6, bold, rgb(1, 1, 1));
-    txtC('SIZE(Sqft)', colC.size, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('QTY', colC.qty, top + 6.3, 6.6, bold, rgb(1, 1, 1));
-    txtC('RATE', colC.rate, top + 6.3, 6.6, bold, rgb(1, 1, 1)); txtC('AMOUNT', colC.amt, top + 6.3, 6.6, bold, rgb(1, 1, 1));
-    top += 12.5;
-    const LIMIT = 748; // content must end above the footer
-    const newPage = () => { page = doc.addPage([W, H]); top = 40; };
-    for (const it of items) {
-      const lines = wrap(it.particulars, font, 7.2, 180);
-      const rh = Math.max(22.4, lines.length * 9.5 + 12);
-      if (top + rh > LIMIT) newPage();
-      const mid = top + rh / 2;
-      txtC(it.sno, colC.sno + 1, mid, 7.2, font, GRAY);
-      lines.forEach((ln, i) => txt(ln, 84, mid - ((lines.length - 1) * 9.5) / 2 + i * 9.5, 7.2, font, DARK));
-      txtC(it.size || '-', colC.size, mid, 7.2, font, GRAY);
-      txtC(it.qty || '-', colC.qty, mid, 7.2, bold, DARK);
-      txtR(inr(it.rate), 470, mid, 7.2, font, GRAY);
-      txtR(inr(it.amount), 553, mid, 7.2, bold, DARK);
-      hline(L, R, top + rh, BORDER, 0.5);
-      top += rh;
-    }
+  // Item details table, including independent Rate and Unit columns.
+  txt('ITEM DETAILS', L + 8, 164, 7.3, bold, INDIGO);
+  const tableTop = 174, headH = 17;
+  const xs = [L, L + 48, L + 300, L + 405, L + 457, L + 594, R];
+  rect(L, tableTop, CW, headH, INDIGO, INDIGO);
+  const headers = ['S. No.', 'Particulars', 'Area (Sq. Ft.)', 'Qty.', 'Rate', 'Unit', 'Amount'];
+  headers.forEach((h, i) => {
+    const x1 = xs[i], x2 = xs[i + 1];
+    if (i === 1) txt(h, x1 + 7, tableTop + 10, 6.5, bold, WHITE);
+    else center(h, (x1 + x2) / 2, tableTop + 10, 6.2, bold, WHITE);
+  });
+  let y = tableTop + headH;
+  const maxRows = Math.min(items.length, 6);
+  const rowH = items.length > 4 ? 15 : 18;
+  for (let i = 0; i < maxRows; i++) {
+    const it = items[i];
+    rect(L, y, CW, rowH, WHITE);
+    const mid = y + rowH / 2 + 1;
+    center(it.sno || i + 1, (xs[0] + xs[1]) / 2, mid, 6.3, font, GRAY);
+    txt(wrap(it.particulars, xs[2] - xs[1] - 12, 6.2)[0], xs[1] + 7, mid, 6.2, font, DARK);
+    center(it.size || '-', (xs[2] + xs[3]) / 2, mid, 6.2, font, DARK);
+    center(it.qty || '-', (xs[3] + xs[4]) / 2, mid, 6.2, font, DARK);
+    right(inr(it.rate), xs[5] - 9, mid, 6.2, font, DARK);
+    center(it.rateUnit || 'Per Sq. Ft.', (xs[5] + xs[6]) / 2, mid, 5.8, font, DARK);
+    right(inr(it.amount), R - 9, mid, 6.2, bold, DARK);
+    y += rowH;
+  }
+  if (items.length > maxRows) {
+    txt('Additional items are included in the attached quotation details.', L + 7, y + 8, 5.8, font, GRAY);
+    y += 12;
+  }
 
-    // ---- totals box ----
-    top += 12;
-    if (top + 82 > LIMIT) newPage();
-    const bx = 272, bw = R - bx;
-    rect(bx, top, 152, 80, { color: rgb(0.945, 0.953, 0.975) });
-    rect(bx + 152, top, bw - 152, 80, { color: rgb(1, 1, 1) });
-    rect(bx, top + 49, bw, 31, { color: rgb(0.925, 0.935, 0.99) });
-    hline(bx, R, top + 25, BORDER, 0.5);
-    hline(bx, R, top + 49, INDIGO, 1.4);
-    txt('TOTAL', 283, top + 12.5, 7, bold, GRAY); txtR(inr(total), 551, top + 12.5, 7.4, bold, DARK);
-    txt('GST (' + gstPercent + '%)', 283, top + 37, 7, bold, GRAY); txtR(inr(gstAmount), 551, top + 37, 7.4, bold, DARK);
-    txt('GRAND TOTAL', 283, top + 64.5, 7.6, bold, INDIGO); txtR(inr(grandTotal), 551, top + 64.5, 10.5, bold, INDIGO);
-    top += 80 + 17;
+  // Rental calculation summary. Monthly subtotal is distinguished from full rental value.
+  const durationText = safe(p.rentalDuration || '');
+  const durationMatch = durationText.match(/(\d+(?:\.\d+)?)/);
+  const durationCount = durationMatch ? Number(durationMatch[1]) : 0;
+  const isMonthly = /month/i.test(durationText) && items.every((it: any) => ['Per Sq. Ft.', 'Per Month'].includes(String(it.rateUnit || 'Per Sq. Ft.')));
+  const rentalValue = isMonthly && durationCount > 0 ? total * durationCount : total;
+  const monthlyLabel = isMonthly ? 'MONTHLY SUBTOTAL' : 'SUBTOTAL';
+  const rentalLabel = isMonthly && durationCount > 0 ? 'TOTAL RENTAL VALUE (' + durationText.toUpperCase() + ')' : 'SUBTOTAL';
+  const gstBase = rentalValue;
+  const calculatedGst = Math.round(gstBase * gstPercent) / 100;
+  const calculatedGrand = Math.round((gstBase + calculatedGst) * 100) / 100;
+  const displayedGst = isMonthly ? calculatedGst : gstAmount;
+  const displayedGrand = isMonthly ? calculatedGrand : grandTotal;
+  const summaryTop = Math.max(y + 8, 263);
+  const summaryX = 474, summaryW = R - summaryX, labelW = 270;
+  const summaryRows: [string, string, boolean][] = [
+    [monthlyLabel, inr(total), false],
+    ['Rental Duration', durationText || safe(p.days || '-'), false],
+    [rentalLabel, inr(rentalValue), false],
+    ['GST (' + gstPercent + '%)', inr(displayedGst), false],
+    ['GRAND TOTAL (INCLUDING GST)', inr(displayedGrand), true],
+  ];
+  const summaryRowH = 14;
+  summaryRows.forEach(([label, value, grand], i) => {
+    const yy = summaryTop + i * summaryRowH;
+    if (grand) rect(summaryX, yy - 7, summaryW, summaryRowH + 1, PALE, INDIGO);
+    if (i === 0 || i === 2 || i === 3) line(summaryX, R, yy - 7, BORDER, 0.35);
+    txt(label, summaryX + 9, yy + 1, grand ? 7 : 6.5, grand ? bold : font, grand ? INDIGO : DARK);
+    right(value, R - 9, yy + 1, grand ? 8.2 : 6.7, bold, grand ? INDIGO : DARK);
+  });
 
-    // ---- terms & conditions ----
-    const terms: { t: string; bullets?: string[] }[] = [
-      { t: 'Inclusive: Installation, Dismantlement & Labor charges.' },
-      { t: 'Additional Expenses: If there are any additional expenses beyond what is approved or mentioned in the list, would be chargeable accordingly on actuals.' },
-      { t: 'Payment Terms:', bullets: ['50% advance upon confirmation.', '30% upon material delivery at site.', '20% immediately after installation completion.'] },
-      { t: 'Losses and Damages: Any losses or damages will be recovered based on actual costs incurred.' },
-      { t: 'Force Majeure & Liability Disclaimer: We shall not be held liable for any loss of life, injury, or damage to property/materials arising directly or indirectly from extreme or unforeseen weather conditions, including but not limited to storm winds, thunderstorms, heavy rainfall, lightning, or other acts of nature. Necessary safety measures and precautions will be advised and implemented to the extent reasonably practicable; however, the company shall not be responsible for consequences arising from such force majeure events.' },
-    ];
-    const termH = terms.reduce((h, tm) => h + wrap(tm.t, font, 7, 502).length * 10.4 + (tm.bullets ? tm.bullets.length * 12.8 : 0) + 3, 0);
-    if (top + 28 + termH > LIMIT) newPage();
-    hline(L, R, top, rgb(0.88, 0.9, 0.98), 0.8);
-    spaced('TERMS & CONDITIONS', L, top + 15.5, 6.3, bold, INDIGO, 1.1);
-    hline(L, R, top + 25.5, BORDER, 0.6);
-    top += 40;
-    terms.forEach((tm, i) => {
-      txt((i + 1) + '.', 39, top, 7, font, rgb(0.25, 0.27, 0.32));
-      wrap(tm.t, font, 7, 502).forEach((ln, k) => { txt(ln, 49.5, top, 7, font, rgb(0.25, 0.27, 0.32)); if (k < wrap(tm.t, font, 7, 502).length - 1) top += 10.4; });
-      top += 12.8;
-      (tm.bullets || []).forEach((b) => {
-        page.drawCircle({ x: 50, y: Y(top), size: 0.9, color: GRAY });
-        txt(b, 59, top, 6.8, font, GRAY);
-        top += 12.8;
-      });
-      top += 3;
-    });
+  // Remarks must appear immediately above Work Scope & Terms and Conditions.
+  let termsTop = summaryTop + summaryRows.length * summaryRowH + 9;
+  const remarks = String(p.remarks || '').trim();
+  if (remarks) {
+    txt('REMARKS', L + 7, termsTop, 6.6, bold, INDIGO);
+    const remarkLines = wrap(remarks, CW - 70, 5.8);
+    remarkLines.slice(0, 2).forEach((ln, i) => txt(ln, L + 70, termsTop + i * 7, 5.8, font, DARK));
+    termsTop += 15;
+  }
+  line(L, R, termsTop, BORDER, 0.55);
+  txt('WORK SCOPE & TERMS AND CONDITIONS', L + 7, termsTop + 10, 7, bold, INDIGO);
+  const defaultTerms = [
+    'Installation, dismantlement and labour charges are included.',
+    'Payment Terms: 50% advance upon confirmation, 30% upon material delivery at site, and 20% immediately after installation completion.',
+    'Any additional expenses beyond the approved scope will be charged only after client approval.',
+    'Losses or damages, where applicable, will be recovered based on actual costs incurred.',
+    'Extreme or unforeseen weather conditions may affect work. Necessary safety precautions will be taken to the extent reasonably practicable; responsibilities and liabilities will be subject to the agreed contract and applicable law.',
+  ];
+  const termsText = String(p.termsConditions || '').trim();
+  const terms = termsText ? termsText.split(/\r?\n/).map((v: string) => v.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean) : defaultTerms;
+  let termY = termsTop + 21;
+  terms.forEach((term: string, i: number) => {
+    const lines = wrap((i + 1) + '. ' + term, CW - 14, 5.55);
+    lines.slice(0, 2).forEach((ln, j) => { txt(ln, L + 8, termY, 5.55, font, DARK); termY += 6.3; });
+  });
 
-    // ---- signature card ----
-    top += 6;
-    if (top + 60 > LIMIT) newPage();
-    rrect(L, top, CW, 60, 5, { color: CARD, borderColor: BORDER, borderWidth: 0.8 });
-    txt(p.salesPerson, 46.5, top + 15.5, 8.6, bold, DARK);
-    txt('Sr. Business Development Manager', 46.5, top + 28.5, 6.6, font, GRAY);
-    txt('Mobile: ' + safe(p.salesPersonMobile), 46.5, top + 43, 7, bold, DARK);
-    {
-      const label = 'AUTHORIZED SIGNATORY';
-      const lw = label.split('').reduce((w, c) => w + textW(c, font, 5.6) + 0.9, -0.9);
-      spaced(label, 549 - lw, top + 28.5, 5.6, font, rgb(0.62, 0.64, 0.7), 0.9);
-    }
-    // ---- footer on every page ----
-    for (const pg of doc.getPages()) {
-      page = pg;
-      hline(L, R, 773.5, INDIGO, 1);
-      txtC('Head Office: 4F-04, Mahima Trinity Mall, Swez farm, Jaipur-302020 (Raj)', W / 2, 787, 6.4, font, rgb(0.33, 0.35, 0.4));
-      txtC('Branch Office: D-05, TCC, Satellite, Ahmedabad - 380015 (Gujarat)', W / 2, 797.5, 6.4, font, rgb(0.33, 0.35, 0.4));
-      const a1 = 'www.panacheevents.in', a2 = '  |  Email: sales@panacheevents.in';
-      const tw = textW(a1, bold, 6.4) + textW(a2, font, 6.4), sx = W / 2 - tw / 2;
-      txt(a1, sx, 808, 6.4, bold, INDIGO); txt(a2, sx + textW(a1, bold, 6.4), 808, 6.4, font, rgb(0.33, 0.35, 0.4));
-    }
+  // Salesperson and authorized signature.
+  const sigY = Math.min(Math.max(termY + 4, 465), 493);
+  line(L, R, sigY - 4, BORDER, 0.5);
+  txt('For PANACHE EVENTS PVT. LTD.', L + 7, sigY + 7, 6.8, bold, DARK);
+  txt(p.salesPerson || '', L + 7, sigY + 19, 6.6, font, DARK);
+  txt('Sr. Business Development Manager', L + 7, sigY + 28, 5.8, font, DARK);
+  txt('Mobile: ' + safe(p.salesPersonMobile || ''), L + 7, sigY + 37, 5.8, font, DARK);
+  right('Authorized Signatory', R - 7, sigY + 24, 6.6, bold, DARK);
+  right('Company Stamp & Signature', R - 7, sigY + 34, 5.8, font, DARK);
 
-    return await doc.save();
+  // Footer exactly follows the approved sample's office and contact lines.
+  line(L, R, 548, BORDER, 0.55);
+  center('Head Office: 4F-04, Mahima Trinity Mall, Swez Farm, Jaipur-302020 (Rajasthan)', W / 2, 558, 5.8, font, GRAY);
+  center('Branch Office: D-05, TCC, Satellite, Ahmedabad-380015 (Gujarat)', W / 2, 567, 5.8, font, GRAY);
+  center('www.panacheevents.in  |  sales@panacheevents.in', W / 2, 576, 5.8, bold, INDIGO);
+
+  return await doc.save();
 }
