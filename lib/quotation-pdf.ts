@@ -141,25 +141,22 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
 
   // Rental calculation summary. Monthly subtotal is distinguished from full rental value.
   const durationText = safe(p.rentalDuration || '');
-  const durationMatch = durationText.match(/(\d+(?:\.\d+)?)/);
-  const durationCount = durationMatch ? Number(durationMatch[1]) : 0;
-  const isMonthly = /month/i.test(durationText) && items.every((it: any) => ['Per Sq. Ft.', 'Per Month'].includes(String(it.rateUnit || 'Per Sq. Ft.')));
-  const rentalValue = isMonthly && durationCount > 0 ? total * durationCount : total;
-  const monthlyLabel = isMonthly ? 'MONTHLY SUBTOTAL' : 'SUBTOTAL';
-  const rentalLabel = isMonthly && durationCount > 0 ? 'TOTAL RENTAL VALUE (' + durationText.toUpperCase() + ')' : 'SUBTOTAL';
-  const gstBase = rentalValue;
-  const calculatedGst = Math.round(gstBase * gstPercent) / 100;
-  const calculatedGrand = Math.round((gstBase + calculatedGst) * 100) / 100;
-  const displayedGst = isMonthly ? calculatedGst : gstAmount;
-  const displayedGrand = isMonthly ? calculatedGrand : grandTotal;
+  const hasMonthlyUnit = items.some((it: any) => /month/i.test(String(it.rateUnit || '')));
+  const hasDayUnit = items.some((it: any) => /day/i.test(String(it.rateUnit || '')));
+  const baseSubtotal = items.reduce((sum: number, it: any) =>
+    sum + (Number.isFinite(Number(it.baseAmount)) ? Number(it.baseAmount) : Number(it.amount) || 0), 0);
+  const subtotalLabel = hasMonthlyUnit ? 'MONTHLY SUBTOTAL' : hasDayUnit ? 'DAILY SUBTOTAL' : 'SUBTOTAL';
+  const rentalLabel = (hasMonthlyUnit || hasDayUnit)
+    ? 'TOTAL RENTAL VALUE (' + (durationText || safe(p.days || '-')).toUpperCase() + ')'
+    : 'SUBTOTAL';
   const summaryTop = Math.max(y + 8, 263);
   const summaryX = 474, summaryW = R - summaryX, labelW = 270;
   const summaryRows: [string, string, boolean][] = [
-    [monthlyLabel, inr(total), false],
+    [subtotalLabel, inr(baseSubtotal), false],
     ['Rental Duration', durationText || safe(p.days || '-'), false],
-    [rentalLabel, inr(rentalValue), false],
-    ['GST (' + gstPercent + '%)', inr(displayedGst), false],
-    ['GRAND TOTAL (INCLUDING GST)', inr(displayedGrand), true],
+    [rentalLabel, inr(total), false],
+    ['GST (' + gstPercent + '%)', inr(gstAmount), false],
+    ['GRAND TOTAL (INCLUDING GST)', inr(grandTotal), true],
   ];
   const summaryRowH = 14;
   summaryRows.forEach(([label, value, grand], i) => {
