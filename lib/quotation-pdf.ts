@@ -70,7 +70,7 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     } catch (e) { console.error('quotation header failed:', e); }
   }
   if (header) {
-    const scale = Math.min(520 / header.width, 58 / header.height);
+    const scale = Math.min(750 / header.width, 58 / header.height);
     const iw = header.width * scale, ih = header.height * scale;
     page.drawImage(header, { x: (W - iw) / 2, y: H - 13 - ih, width: iw, height: ih });
   } else {
