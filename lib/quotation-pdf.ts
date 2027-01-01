@@ -93,6 +93,7 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     ['Mobile No.', p.mobile], ['Location', p.location]
   ];
   const rightRows: [string, any][] = [
+    ['Quotation No.', p.quotationNo || p.quotation_no || '-'],
     ['Quotation Date', p.quotationDate || p.eventDate], ['Validity', p.validity || '30 Days'],
     ['Rental Duration', p.rentalDuration || p.days], ['Sales Person', p.salesPerson],
     ['Sales Mobile', p.salesPersonMobile]
