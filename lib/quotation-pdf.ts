@@ -70,16 +70,15 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     } catch (e) { console.error('quotation header failed:', e); }
   }
   if (header) {
-    const scale = Math.min(360 / header.width, 48 / header.height);
+    const scale = Math.min(520 / header.width, 58 / header.height);
     const iw = header.width * scale, ih = header.height * scale;
     page.drawImage(header, { x: (W - iw) / 2, y: H - 13 - ih, width: iw, height: ih });
   } else {
     center('PANACHE EVENTS PVT. LTD.', W / 2, 25, 19, bold, C.indigo);
     center('Elegance Personified....', W / 2, 48, 8, font, C.muted);
   }
-  rule(M, W - M, 69, C.indigo, 1.25);
-  center('QUOTATION', W / 2, 82, 15, bold, C.indigo);
-  center('PROPOSAL & COMMERCIAL DETAILS', W / 2, 99, 6.5, bold, C.muted);
+  rule(M, W - M, 78, C.indigo, 1.25);
+  center('QUOTATION', W / 2, 90, 15, bold, C.indigo);
   rule(M, W - M, 111, C.line, 0.8);
 
   // Two-column customer and quotation details panel.
