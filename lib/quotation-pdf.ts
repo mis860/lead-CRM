@@ -27,7 +27,7 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
   };
   const txt = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => {
     const size = Math.max(1, finite(s, 7));
-    page.drawText(safe(t), { x: finite(x, L), y: Y(top) - size * 0.35, size, font: f, color: c });
+    page.drawText(safe(t), { x: X(x), y: Y(top) - (size * FS) * 0.35, size: size * FS, font: f, color: c });
   };
   const right = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => txt(t, finite(x, R) - tw(t, f, s), top, s, f, c);
   const center = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => txt(t, finite(x, W / 2) - tw(t, f, s) / 2, top, s, f, c);
