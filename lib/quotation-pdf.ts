@@ -1,12 +1,12 @@
 import { ENV } from './env';
 
-/** Builds the approved Panache one-page landscape quotation PDF. */
+/** Builds the approved Panache one-page A4 portrait quotation PDF. */
 export async function buildQuotationPdf(p: any, items: any[], total: number, gstPercent: number, gstAmount: number, grandTotal: number): Promise<Uint8Array> {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const W = 841.89, H = 595.28, L = 24, R = 818, CW = R - L;
+  const W = 841.89, H = 595.28, PAGE_W = 595.28, PAGE_H = 841.89, SX = PAGE_W / W, SY = PAGE_H / H, FS = 0.72, L = 24, R = 818, CW = R - L;
   const INDIGO = rgb(0.31, 0.27, 0.78), DARK = rgb(0.08, 0.09, 0.13);
   const GRAY = rgb(0.36, 0.38, 0.42), BORDER = rgb(0.82, 0.83, 0.88);
   const PALE = rgb(0.94, 0.94, 0.98), WHITE = rgb(1, 1, 1);
@@ -15,13 +15,13 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
     const n = Number(v);
     return Number.isFinite(n) ? n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : safe(v);
   };
-  let page = doc.addPage([W, H]);
+  let page = doc.addPage([PAGE_W, PAGE_H]);
   // Sanitize every coordinate before passing it to pdf-lib. Historical rows can
   // contain null/invalid numeric values; a single NaN must not abort PDF creation.
   const finite = (v: any, fallback = 0) => Number.isFinite(Number(v)) ? Number(v) : fallback;
-  const Y = (top: number) => H - finite(top, 0);
+  const X = (x: number) => finite(x, L) * SX;\n  const Y = (top: number) => PAGE_H - finite(top, 0) * SY;
   const tw = (t: any, f: any, s: number) => {
-    const width = f.widthOfTextAtSize(safe(t), finite(s, 7));
+    const width = f.widthOfTextAtSize(safe(t), Math.max(1, finite(s, 7) * FS)) / SX;
     return Number.isFinite(width) ? width : 0;
   };
   const txt = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => {
@@ -31,9 +31,9 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
   const right = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => txt(t, finite(x, R) - tw(t, f, s), top, s, f, c);
   const center = (t: any, x: number, top: number, s = 7, f = font, c = DARK) => txt(t, finite(x, W / 2) - tw(t, f, s) / 2, top, s, f, c);
   const rect = (x: number, top: number, w: number, h: number, color: any, border = BORDER) =>
-    page.drawRectangle({ x: finite(x, L), y: Y(top) - Math.max(0, finite(h, 0)), width: Math.max(0, finite(w, 0)), height: Math.max(0, finite(h, 0)), color, borderColor: border, borderWidth: 0.45 });
+    page.drawRectangle({ x: X(x), y: Y(top) - Math.max(0, finite(h, 0)) * SY, width: Math.max(0, finite(w, 0)) * SX, height: Math.max(0, finite(h, 0)) * SY, color, borderColor: border, borderWidth: 0.45 });
   const line = (x1: number, x2: number, top: number, color = BORDER, width = 0.45) =>
-    page.drawLine({ start: { x: finite(x1, L), y: Y(top) }, end: { x: finite(x2, R), y: Y(top) }, color, thickness: Math.max(0.1, finite(width, 0.45)) });
+    page.drawLine({ start: { x: X(x1), y: Y(top) }, end: { x: X(x2), y: Y(top) }, color, thickness: Math.max(0.1, finite(width, 0.45)) });
   const wrap = (value: any, maxW: number, size = 6.5, f = font): string[] => {
     const result: string[] = [];
     for (const para of safe(value).split(/\r?\n/)) {
@@ -68,7 +68,7 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
   if (header) {
     const maxW = 390, maxH = 38, scale = Math.min(maxW / header.width, maxH / header.height);
     const w = header.width * scale, h = header.height * scale;
-    page.drawImage(header, { x: (W - w) / 2, y: Y(8) - h, width: w, height: h });
+    page.drawImage(header, { x: X((W - w) / 2), y: Y(8) - h * SX, width: w * SX, height: h * SX });
   } else {
     center('PANACHE EVENTS PVT. LTD.', W / 2, 20, 17, bold, INDIGO);
     center('Elegance Personified....', W / 2, 32, 6.5, font, GRAY);
