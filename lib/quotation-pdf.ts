@@ -90,9 +90,9 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
   ];
   const validity = p.validity || '30 Days';
   const rightRows = [
-    ['Quotation No.', p.quotationNo], ['Quotation Date', p.eventDate],
-    ['Validity', validity], ['Rental Duration', p.rentalDuration || p.days],
-    ['Sales Person', p.salesPerson], ['Sales Mobile', p.salesPersonMobile],
+    ['Quotation Date', p.quotationDate || p.eventDate], ['Validity', validity],
+    ['Rental Duration', p.rentalDuration || p.days], ['Sales Person', p.salesPerson],
+    ['Sales Mobile', p.salesPersonMobile],
   ];
   const rowGap = 10.2;
   left.forEach(([label, value], i) => {
