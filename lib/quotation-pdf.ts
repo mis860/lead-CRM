@@ -82,7 +82,7 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
   rule(M, W - M, 111, C.line, 0.8);
 
   // Two-column customer and quotation details panel.
-  const boxTop = 122, boxH = 104, half = CW / 2;
+  const boxTop = 122, boxH = 112, half = CW / 2;
   rect(M, boxTop, CW, boxH, C.white, C.line, 0.7);
   rect(M, boxTop, CW, 22, C.pale, C.pale, 0);
   rule(M + half, M + half, boxTop + 22, C.line, 0.7);
