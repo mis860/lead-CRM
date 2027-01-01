@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase';
 import { ENV } from '@/lib/env';
+import { buildQuotationPdf } from '@/lib/quotation-pdf';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -34,6 +35,36 @@ export async function GET(req:NextRequest,{params}:{params:{id:string}}){
  if(!q)return new NextResponse('Quotation not found.',{status:404});
  const format=req.nextUrl.searchParams.get('format')||'html', download=req.nextUrl.searchParams.get('download')==='1';
  if(format==='html'&&!download)return new NextResponse(quotationHtml(q),{status:200,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+ // Always rebuild the PDF from the current Panache template, including historical
+ // quotations whose stored file was created with the previous layout or in Drive.
+ if(format==='pdf'||download){
+  const p=q.payload||{};
+  const pdfPayload={
+   customerName:q.customer_name||p.customerName||'',
+   contactPerson:q.contact_person||p.contactPerson||'',
+   mobile:q.mobile||p.mobile||'',
+   location:q.location||p.location||'',
+   eventDate:q.event_date||p.eventDate||'',
+   days:q.days||p.days||'',
+   salesPerson:q.sales_person||p.salesPerson||'',
+   salesPersonMobile:q.sales_person_mobile||p.salesPersonMobile||'',
+   quotationNo:q.quotation_no||p.quotationNo||'',
+   remarks:q.remarks??p.remarks??'',
+   workDuration:q.work_duration??p.workDuration??'',
+   rentalDuration:q.rental_duration??p.rentalDuration??'',
+   termsConditions:q.terms_conditions??p.termsConditions??'',
+  };
+  const items=Array.isArray(q.items)?q.items:[];
+  const total=Number(q.total||0),gstPercent=Number(q.gst_percent??18),gstAmount=Number(q.gst_amount||0),grandTotal=Number(q.grand_total||0);
+  try{
+   const bytes=await buildQuotationPdf(pdfPayload,items,total,gstPercent,gstAmount,grandTotal);
+   const safeNo=String(q.quotation_no||q.lead_id||q.id).replace(/[^a-z0-9._-]/gi,'-');
+   return new NextResponse(bytes,{status:200,headers:{'Content-Type':'application/pdf','Content-Disposition':(download?'attachment':'inline')+'; filename="Quotation-'+safeNo+'.pdf"','Cache-Control':'private, no-store'}});
+  }catch(e){
+   console.error('Historical quotation PDF regeneration failed:',e);
+   return new NextResponse('Could not regenerate quotation PDF.',{status:500});
+  }
+ }
  if(!q.storage_path){
   if(!q.pdf_url||!/^https?:\/\//i.test(q.pdf_url))return new NextResponse('Quotation file not available.',{status:404});
   const match=q.pdf_url.match(/\/d\/([\w-]+)/)||q.pdf_url.match(/[?&]id=([\w-]+)/);
