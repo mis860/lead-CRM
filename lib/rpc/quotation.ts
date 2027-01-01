@@ -64,16 +64,15 @@ export async function handleGenerateQuotation(req: NextRequest, args: any[]) {
     // Unit-based pricing: Sq.Ft. = Area x Qty x Rate; Day/Month/Event =
     // Qty x Rate, with rental duration applied only to Day/Month units.
     const durationText = String(p.rentalDuration || p.days || '').trim();
-    const durationMatch = durationText.match(/(\\d+(?:\\.\\d+)?)/);
+    const durationMatch = durationText.match(/(\d+(?:\.\d+)?)/);
     const durationCount = durationMatch ? Number(durationMatch[1]) : 1;
     const isDayDuration = /day/i.test(durationText);
     const isMonthDuration = /month/i.test(durationText);
     let baseAmount = rateUnit === 'Per Sq. Ft.'
       ? sizeNum! * (hasQty ? qtyNum! : 1) * rateNum
       : qtyNum! * rateNum;
-    let durationMultiplier = 1;
-    if (rateUnit === 'Per Day' && isDayDuration) durationMultiplier = durationCount;
-    if ((rateUnit === 'Per Month' || rateUnit === 'Per Sq. Ft.') && isMonthDuration) durationMultiplier = durationCount;
+    // Rental value is always item subtotal multiplied by the numeric rental duration.
+    const durationMultiplier = durationCount;
     const amount = Math.round(baseAmount * durationMultiplier * 100) / 100;
     total += amount;
     items.push({ sno: i + 1, particulars, size: sizeRaw, qty: qtyRaw, rate: rateNum, rateUnit, baseAmount: Math.round(baseAmount * 100) / 100, durationMultiplier, amount });
