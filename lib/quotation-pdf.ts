@@ -19,7 +19,8 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
   // Sanitize every coordinate before passing it to pdf-lib. Historical rows can
   // contain null/invalid numeric values; a single NaN must not abort PDF creation.
   const finite = (v: any, fallback = 0) => Number.isFinite(Number(v)) ? Number(v) : fallback;
-  const X = (x: number) => finite(x, L) * SX;\n  const Y = (top: number) => PAGE_H - finite(top, 0) * SY;
+  const X = (x: number) => finite(x, L) * SX;
+  const Y = (top: number) => PAGE_H - finite(top, 0) * SY;
   const tw = (t: any, f: any, s: number) => {
     const width = f.widthOfTextAtSize(safe(t), Math.max(1, finite(s, 7) * FS)) / SX;
     return Number.isFinite(width) ? width : 0;
