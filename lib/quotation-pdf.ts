@@ -109,7 +109,10 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
   const tableTop = 174, headH = 17;
   const xs = [L, L + 48, L + 300, L + 405, L + 457, L + 594, R];
   rect(L, tableTop, CW, headH, INDIGO, INDIGO);
-  const headers = ['S. No.', 'Particulars', 'Area (Sq. Ft.)', 'Qty.', 'Rate', 'Unit', 'Amount'];
+  // Match the uploaded SHENDE quotation's table presentation while retaining
+  // the separately requested Rate and Unit columns.
+  const isMonthlyQuotation = items.some((it: any) => /month/i.test(String(it.rateUnit || '')));
+  const headers = ['S. No.', 'Particulars', 'Area (Sq. Ft.)', 'Qty.', 'Rate', 'Unit', isMonthlyQuotation ? 'Monthly Amount' : 'Amount'];
   headers.forEach((h, i) => {
     const x1 = xs[i], x2 = xs[i + 1];
     if (i === 1) txt(h, x1 + 7, tableTop + 10, 6.5, bold, WHITE);
