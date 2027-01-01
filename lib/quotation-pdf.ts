@@ -107,7 +107,7 @@ export async function buildQuotationPdf(p: any, items: any[], total: number, gst
   // Item details table, including independent Rate and Unit columns.
   txt('ITEM DETAILS', L + 8, 164, 7.3, bold, INDIGO);
   const tableTop = 174, headH = 17;
-  const xs = [L, L + 48, L + 300, L + 405, L + 457, L + 594, R];
+  const xs = [L, L + 48, L + 300, L + 405, L + 457, L + 535, L + 625, R];
   rect(L, tableTop, CW, headH, INDIGO, INDIGO);
   // Match the uploaded SHENDE quotation's table presentation while retaining
   // the separately requested Rate and Unit columns.
