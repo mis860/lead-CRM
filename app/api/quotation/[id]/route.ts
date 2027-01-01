@@ -59,7 +59,7 @@ export async function GET(req:NextRequest,{params}:{params:{id:string}}){
   try{
    const bytes=await buildQuotationPdf(pdfPayload,items,total,gstPercent,gstAmount,grandTotal);
    const safeNo=String(q.quotation_no||q.lead_id||q.id).replace(/[^a-z0-9._-]/gi,'-');
-   return new NextResponse(bytes,{status:200,headers:{'Content-Type':'application/pdf','Content-Disposition':(download?'attachment':'inline')+'; filename="Quotation-'+safeNo+'.pdf"','Cache-Control':'private, no-store'}});
+   return new NextResponse(Buffer.from(bytes) as any,{status:200,headers:{'Content-Type':'application/pdf','Content-Disposition':(download?'attachment':'inline')+'; filename="Quotation-'+safeNo+'.pdf"','Cache-Control':'private, no-store'}});
   }catch(e){
    console.error('Historical quotation PDF regeneration failed:',e);
    return new NextResponse('Could not regenerate quotation PDF.',{status:500});
